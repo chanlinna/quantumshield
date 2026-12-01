@@ -20,3 +20,8 @@ dist/
 # IDE
 .vscode/
 .idea/
+# Vite / logs
+dist-ssr/
+*.local
+logs/
+*.log
