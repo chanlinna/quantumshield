@@ -1,25 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { EXPECTED_SIZES } from "../../shared/constants";
-import { mlkemDecapsulate, mlkemEncapsulate, mlkemKeygen } from "./mlkem";
+import {
+  MLKEM_VARIANTS,
+  mlkemCheckSizes,
+  mlkemDecapsulate,
+  mlkemEncapsulate,
+  mlkemKeygen,
+  mlkemMeasureSizes,
+} from "./mlkem";
 
-describe("ML-KEM-768", () => {
-  const variant = "ML-KEM-768";
+describe.each(MLKEM_VARIANTS)("%s", (variant) => {
+  const expected = EXPECTED_SIZES[variant];
 
-  it("Alice and Bob derive the same 32-byte shared secret", () => {
+  it("Alice and Bob derive the same shared secret", () => {
     const alice = mlkemKeygen(variant);
     const bob = mlkemEncapsulate(variant, alice.publicKey);
     const aliceSecret = mlkemDecapsulate(variant, bob.cipherText, alice.secretKey);
 
     expect(aliceSecret).toEqual(bob.sharedSecret);
-    expect(aliceSecret.length).toBe(32);
+    expect(aliceSecret.length).toBe(expected.ss);
   });
 
-  it("public key and ciphertext have the FIPS 203 sizes", () => {
+  it("public key, secret key and ciphertext have the FIPS 203 sizes", () => {
     const alice = mlkemKeygen(variant);
     const bob = mlkemEncapsulate(variant, alice.publicKey);
 
-    expect(alice.publicKey.length).toBe(EXPECTED_SIZES[variant].pk);
-    expect(bob.cipherText.length).toBe(EXPECTED_SIZES[variant].ct);
+    expect(alice.publicKey.length).toBe(expected.pk);
+    expect(alice.secretKey.length).toBe(expected.sk);
+    expect(bob.cipherText.length).toBe(expected.ct);
   });
 
   it("a different secret key does not recover Bob's secret", () => {
@@ -37,5 +45,29 @@ describe("ML-KEM-768", () => {
     const second = mlkemEncapsulate(variant, alice.publicKey);
 
     expect(first.sharedSecret).not.toEqual(second.sharedSecret);
+  });
+
+  it("measured sizes match EXPECTED_SIZES", () => {
+    const check = mlkemCheckSizes(variant);
+
+    expect(check.measured).toEqual(check.expected);
+    expect(check.ok).toBe(true);
+  });
+});
+
+describe("ML-KEM-512 vs ML-KEM-768", () => {
+  it("768 sends more bytes than 512", () => {
+    const small = mlkemMeasureSizes("ML-KEM-512");
+    const large = mlkemMeasureSizes("ML-KEM-768");
+
+    expect(large.pk + large.ct).toBeGreaterThan(small.pk + small.ct);
+    expect(small.ss).toBe(large.ss);
+  });
+
+  it("a 512 ciphertext cannot be opened with a 768 key", () => {
+    const alice768 = mlkemKeygen("ML-KEM-768");
+    const bob512 = mlkemEncapsulate("ML-KEM-512", mlkemKeygen("ML-KEM-512").publicKey);
+
+    expect(() => mlkemDecapsulate("ML-KEM-768", bob512.cipherText, alice768.secretKey)).toThrow();
   });
 });
