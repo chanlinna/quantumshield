@@ -1,8 +1,18 @@
 import { ml_kem512, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
+import { EXPECTED_SIZES } from "../../shared/constants";
 
 export type MlkemVariant = "ML-KEM-512" | "ML-KEM-768";
 export type MlkemKeyPair = { publicKey: Uint8Array; secretKey: Uint8Array };
 export type MlkemEncapsulation = { cipherText: Uint8Array; sharedSecret: Uint8Array };
+export type MlkemSizes = { pk: number; sk: number; ct: number; ss: number };
+export type MlkemSizeCheck = {
+  variant: MlkemVariant;
+  measured: MlkemSizes;
+  expected: MlkemSizes;
+  ok: boolean;
+};
+
+export const MLKEM_VARIANTS: readonly MlkemVariant[] = ["ML-KEM-512", "ML-KEM-768"];
 
 const KEM = {
   "ML-KEM-512": ml_kem512,
@@ -28,4 +38,29 @@ export function mlkemDecapsulate(
   secretKey: Uint8Array,
 ): Uint8Array {
   return KEM[variant].decapsulate(cipherText, secretKey);
+}
+
+/** Run a real exchange and measure every value's length in bytes. */
+export function mlkemMeasureSizes(variant: MlkemVariant): MlkemSizes {
+  const { publicKey, secretKey } = mlkemKeygen(variant);
+  const { cipherText, sharedSecret } = mlkemEncapsulate(variant, publicKey);
+  return {
+    pk: publicKey.length,
+    sk: secretKey.length,
+    ct: cipherText.length,
+    ss: sharedSecret.length,
+  };
+}
+
+/** Compare measured sizes with EXPECTED_SIZES. */
+export function mlkemCheckSizes(variant: MlkemVariant): MlkemSizeCheck {
+  const measured = mlkemMeasureSizes(variant);
+  const { pk, sk, ct, ss } = EXPECTED_SIZES[variant];
+  const expected = { pk, sk, ct: ct ?? 0, ss };
+  const ok =
+    measured.pk === expected.pk &&
+    measured.sk === expected.sk &&
+    measured.ct === expected.ct &&
+    measured.ss === expected.ss;
+  return { variant, measured, expected, ok };
 }
