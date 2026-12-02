@@ -8,11 +8,14 @@ import {
   PHASE_COUNT,
   formatBytes,
   formatMs,
+  delivered,
   lanesFor,
+  messageTimed,
   messageUs,
   soFar,
   speedRanks,
   type Lane,
+  type Total,
   type Pos,
   type Prop,
   type Row,
@@ -79,7 +82,11 @@ export default function LiveExchange({ results, message, onFinish }: Props) {
   const lanes = lanesFor(results, s.phase);
   const ranks = speedRanks(lanes);
   const info = PHASES[s.phase];
-  const deliveredNote = results.map((r) => `${r.method} ${formatMs(messageUs(r))}`).join(" · ");
+  const allTimed = results.every(messageTimed);
+  const deliveredNote = allTimed
+    ? results.map((r) => `${r.method} ${formatMs(messageUs(r))}`).join(" · ")
+    : "time not measured yet";
+  const allDelivered = results.every(delivered);
 
   return (
     <section className="lx" aria-label="Live exchange">
@@ -109,6 +116,7 @@ export default function LiveExchange({ results, message, onFinish }: Props) {
             isMessage={s.phase === LAST_PHASE}
             message={message}
             deliveredNote={deliveredNote}
+            allDelivered={allDelivered}
           />
         ))}
       </div>
@@ -116,7 +124,11 @@ export default function LiveExchange({ results, message, onFinish }: Props) {
       <SoFar totals={soFar(results, s.phase, done)} />
 
       <div className="lx-foot">
-        <span>One narrated run, slowed down to watch. Times are medians from the background runs.</span>
+        <span>
+          {allTimed
+            ? "Your last Send, slowed down to watch. Sizes are real; times are medians from the benchmark."
+            : "Your last Send, slowed down to watch. Sizes are real; times appear after you run the benchmark."}
+        </span>
         <button type="button" className="lx-link" onClick={() => dispatch({ type: "skip" })}>
           Skip to results →
         </button>
@@ -186,9 +198,11 @@ type LaneViewProps = {
   isMessage: boolean;
   message: string;
   deliveredNote: string;
+  /** Every method's tag was valid and Alice read exactly what Bob sent. */
+  allDelivered: boolean;
 };
 
-function LaneView({ lane, stage, rank, isMessage, message, deliveredNote }: LaneViewProps) {
+function LaneView({ lane, stage, rank, isMessage, message, deliveredNote, allDelivered }: LaneViewProps) {
   const done = stage === "done";
   const sent = lane.kind === "net" && done;
   return (
@@ -198,8 +212,8 @@ function LaneView({ lane, stage, rank, isMessage, message, deliveredNote }: Lane
           <b>{lane.name}</b>
           <span>{lane.caption}</span>
         </div>
-        <span className={`lx-status ${statusClass(lane, done, rank, isMessage)}`}>
-          {statusText(lane, done, rank, isMessage, deliveredNote)}
+        <span className={`lx-status ${statusClass(lane, done, rank, isMessage, allDelivered)}`}>
+          {statusText(lane, done, rank, isMessage, deliveredNote, allDelivered)}
         </span>
       </div>
 
@@ -224,7 +238,11 @@ function LaneView({ lane, stage, rank, isMessage, message, deliveredNote }: Lane
           <MovingProp key={`${lane.key}-${i}-${p.type}`} prop={p} stage={stage} />
         ))}
 
-        {isMessage && done && <div className="lx-bubble">“{message}” ✓</div>}
+        {isMessage && done && (
+          <div className={`lx-bubble${allDelivered ? "" : " is-failed"}`}>
+            {allDelivered ? `“${message}” ✓` : "✗ Tag rejected: nothing was decrypted"}
+          </div>
+        )}
         {lane.kind === "skip" && (
           <div className="lx-skip">
             <b>Not needed.</b> {lane.skipText}
@@ -235,18 +253,27 @@ function LaneView({ lane, stage, rank, isMessage, message, deliveredNote }: Lane
   );
 }
 
-function statusText(lane: Lane, done: boolean, rank: number | undefined, isMessage: boolean, deliveredNote: string) {
+function statusText(
+  lane: Lane,
+  done: boolean,
+  rank: number | undefined,
+  isMessage: boolean,
+  deliveredNote: string,
+  allDelivered: boolean,
+) {
   if (lane.kind === "skip") return "Skipped";
   if (!done) return lane.kind === "net" ? "Sending…" : "Working…";
-  if (isMessage) return `✓ Delivered · ${deliveredNote}`;
+  if (isMessage) return allDelivered ? `✓ Delivered · ${deliveredNote}` : "✗ Not delivered";
   if (lane.kind === "net") return `✓ Sent ${formatBytes(lane.bytes)}`;
+  if (!lane.timed) return "✓ Done · time not measured yet";
   return `✓ ${formatMs(lane.us)}${rank === undefined ? "" : ` · ${RANK[rank]} fastest`}`;
 }
 
-function statusClass(lane: Lane, done: boolean, rank: number | undefined, isMessage: boolean) {
+function statusClass(lane: Lane, done: boolean, rank: number | undefined, isMessage: boolean, allDelivered: boolean) {
   if (lane.kind === "skip") return "is-skip";
   if (!done) return "is-working";
-  return rank === 0 || isMessage ? "is-best" : "is-done";
+  if (isMessage) return allDelivered ? "is-best" : "is-failed";
+  return rank === 0 ? "is-best" : "is-done";
 }
 
 /* ───────────── One moving object ───────────── */
@@ -292,14 +319,14 @@ function MovingProp({ prop, stage }: { prop: Prop; stage: AnimStage }) {
 
 /* ───────────── Running totals ───────────── */
 
-function SoFar({ totals }: { totals: { method: string; us: number; bytes: number }[] }) {
+function SoFar({ totals }: { totals: Total[] }) {
   return (
     <div className="lx-sofar">
       {totals.map((t) => (
         <div key={t.method} className="lx-sofar-col">
           <b>{t.method} so far</b>
           <span className="mono">
-            {formatMs(t.us)} · {formatBytes(t.bytes)} sent
+            {t.us === null ? "time not measured" : formatMs(t.us)} · {formatBytes(t.bytes)} sent
           </span>
           <span className="mono lx-eve-text">Eve copied {formatBytes(t.bytes)}</span>
         </div>
