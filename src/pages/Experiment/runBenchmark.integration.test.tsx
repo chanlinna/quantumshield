@@ -24,4 +24,13 @@ describe("Role 1's real runExperiments output", () => {
       expect(html).toContain(`<th scope="row">${operation}</th>`);
     }
   }, 60_000);
+
+  it("also works for the 0-byte message of an empty Send", async () => {
+    const output = await runExperiments({ messageBytes: 0, settings: { runs: 3, batch: 2, warmup: 1 } });
+
+    const { byMethod, problems } = extractTimings(output);
+
+    expect(problems).toEqual([]);
+    for (const method of METHODS) expect(byMethod[method]?.totalUs).toBeGreaterThan(0);
+  }, 60_000);
 });
