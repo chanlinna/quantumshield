@@ -1,0 +1,195 @@
+.mk h2 {
+  margin-top: 0;
+}
+.mk h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+.mk p {
+  max-width: 70ch;
+  line-height: 1.55;
+}
+
+.mk-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 1rem 0 0.5rem;
+}
+.mk-row {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr;
+  gap: 6px;
+}
+.mk-cell {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+/* Column header: soft tinted bars, text and bottom line in each person's colour. */
+.mk-head .mk-cell {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-align: center;
+  padding-block: 0.6rem;
+  border-radius: 10px 10px 4px 4px;
+  border-bottom: 3px solid currentColor;
+}
+.mk-head .mk-bob {
+  background: #e8efff;
+  color: var(--blue);
+}
+.mk-head .mk-net {
+  background: #fff0e4;
+  color: var(--eve);
+}
+.mk-head .mk-alice {
+  background: #f1eaff;
+  color: var(--purple);
+}
+
+.mk-cell.is-main.mk-bob {
+  background: #eef3ff;
+  border: 1px solid #c9d7fb;
+}
+.mk-cell.is-main.mk-alice {
+  background: #f4efff;
+  border: 1px solid #ddd0fb;
+}
+.mk-cell.is-main.mk-net {
+  background: #fff4eb;
+  border: 1px solid #f0c9a8;
+  color: #8a3b06;
+  text-align: center;
+  font-weight: 600;
+}
+.mk-cell.is-aside {
+  color: var(--muted);
+  font-style: italic;
+}
+.mk-n {
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-termlink {
+  color: var(--blue);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.mk-termlink:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* "Read more": one small, quiet text link. Closed by default. */
+.mk-more {
+  margin-top: 0.5rem;
+}
+.mk-more summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.mk-more summary::-webkit-details-marker {
+  display: none;
+}
+.mk-more summary::before {
+  content: "+";
+  font-weight: 700;
+  width: 1ch;
+  text-align: center;
+}
+.mk-more[open] summary::before {
+  content: "−";
+}
+.mk-more summary:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mk-more summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.mk-more-open,
+.mk-more[open] .mk-more-closed {
+  display: none;
+}
+.mk-more[open] .mk-more-open {
+  display: inline;
+}
+.mk-more-body {
+  padding-top: 0.25rem;
+}
+.mk-more-body h3:first-child {
+  margin-top: 0.5rem;
+}
+
+.mk-glossary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.mk-term {
+  background: #f7f8fa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  scroll-margin-top: 1rem;
+}
+.mk-term:target {
+  background: #fff6d6;
+  box-shadow: 0 0 0 2px #e0b400;
+}
+.mk-term dt {
+  font-weight: 600;
+}
+.mk-term dd {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+/* Phones: one column per step, each cell labelled with who acts. */
+@media (max-width: 640px) {
+  .mk-head {
+    display: none;
+  }
+  .mk-row {
+    grid-template-columns: 1fr;
+  }
+  .mk-cell.is-empty {
+    display: none;
+  }
+  .mk-cell::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-style: normal;
+    margin-bottom: 0.15rem;
+  }
+  .mk-bob::before {
+    color: var(--blue);
+  }
+  .mk-alice::before {
+    color: var(--purple);
+  }
+  .mk-net::before {
+    color: var(--eve);
+  }
+  .mk-cell.is-main.mk-net {
+    text-align: left;
+  }
+}
