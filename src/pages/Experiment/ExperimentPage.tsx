@@ -8,6 +8,7 @@ import { METHODS } from "../../shared/constants";
 import type { MethodName } from "../../shared/types";
 import { useRun } from "../../state/RunContext";
 import BenchmarkSection, { type BenchmarkState } from "./BenchmarkSection";
+import DatasetSection from "./Dataset/DatasetSection";
 import ComparisonSection from "./ComparisonSection";
 import CorrectnessTable from "./CorrectnessTable";
 import DataBreakdown from "./DataBreakdown";
@@ -143,6 +144,7 @@ export default function ExperimentPage() {
       <ComparisonSection results={sendResults} failed={failedMethods} byMethod={byMethod} />
       <ExchangeSteps results={sendResults} />
       <BenchmarkSection state={benchmark} onRun={handleRunBenchmark} />
+      <DatasetSection />
       <DataBreakdown results={sendResults} />
 
       <div className="card tests">
