@@ -10,5 +10,5 @@ export type AttackOutcome = {
     defence: string;
     attackSucceeded: boolean;
     summary: string;
-    step: AttackStep[]
+    steps: AttackStep[]
 };
