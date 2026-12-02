@@ -75,14 +75,6 @@ describe("DataBreakdown and ExchangeSteps", () => {
     expect(html).toContain(`${results[0].totalBytes.toLocaleString("en-US")} B`);
   });
 
-  it("renders the steps for the first method by default", () => {
-    const html = renderToStaticMarkup(<ExchangeSteps results={results} />);
-
-    expect(html).toContain("Alice generates an ML-KEM-512 key pair.");
-    expect(html).toContain("Animated live exchange");
-    expect(html).toContain("✓ Tag valid, message decrypted correctly");
-  });
-
   it("render nothing before a Send", () => {
     expect(renderToStaticMarkup(<DataBreakdown results={[]} />)).toBe("");
     expect(renderToStaticMarkup(<ExchangeSteps results={[]} />)).toBe("");

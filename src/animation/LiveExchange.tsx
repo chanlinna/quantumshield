@@ -36,12 +36,12 @@ import "./LiveExchange.css";
 type Props = {
   results: MethodResult[];
   message: string;
-  /** Called when the viewer presses "Show results" on phase 6 or Skip. */
-  onFinish?: () => void;
+  /** true after "Show results" on phase 6 or Skip; false again on Replay. */
+  onFinishedChange?: (finished: boolean) => void;
 };
 
 /** The live 6-phase exchange. Logic lives in model/; this file only draws and runs the timers. */
-export default function LiveExchange({ results, message, onFinish }: Props) {
+export default function LiveExchange({ results, message, onFinishedChange }: Props) {
   const [s, dispatch] = useReducer(liveReducer, initialLive);
 
   // One set of timers per run. Depending on `stage` here would cancel the settle timer
@@ -64,8 +64,8 @@ export default function LiveExchange({ results, message, onFinish }: Props) {
   }, [s]);
 
   useEffect(() => {
-    if (s.finished) onFinish?.();
-  }, [s.finished, onFinish]);
+    onFinishedChange?.(s.finished);
+  }, [s.finished, onFinishedChange]);
 
   if (s.finished) {
     return (
