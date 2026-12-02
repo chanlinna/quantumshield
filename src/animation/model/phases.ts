@@ -107,6 +107,15 @@ export const isKem = (method: MethodName): boolean => method !== "X25519";
 
 export const medianUs = (r: MethodResult, op: string): number => r.timings[op]?.median ?? 0;
 
+/**
+ * True when every listed operation has a measured time. A real Send has no timings until the
+ * benchmark has run (runExperiments), so the animation must not show 0 ms as if it were real.
+ */
+export const isTimed = (r: MethodResult, ...ops: string[]): boolean => ops.every((op) => r.timings[op] !== undefined);
+
+/** Time for one step, done `times` times (X25519 does keygen and key agreement on both sides). */
+const opTime = (r: MethodResult, op: string, times = 1) => ({ us: medianUs(r, op) * times, timed: isTimed(r, op) });
+
 /** What a transmitted item is, for the animation: a padlock, a locked box, or part of the envelope. */
 export type WireKind = "publicKey" | "ciphertext" | "message";
 
@@ -128,6 +137,15 @@ export const bytesSent = (r: MethodResult, kind: WireKind): number =>
 export const messageUs = (r: MethodResult): number =>
   medianUs(r, "hkdf") * 2 + medianUs(r, "encrypt") + medianUs(r, "decrypt");
 
+export const messageTimed = (r: MethodResult): boolean => isTimed(r, "hkdf", "encrypt", "decrypt");
+
+/** Every step this method uses has a measured time, so running totals can be shown. */
+export const fullyTimed = (r: MethodResult): boolean =>
+  isKem(r.method) ? isTimed(r, "keygen", "encaps", "decaps", "hkdf", "encrypt", "decrypt") : isTimed(r, "keygen", "kex", "hkdf", "encrypt", "decrypt");
+
+/** The message arrived intact: the tag was valid and Alice read exactly what Bob sent. */
+export const delivered = (r: MethodResult): boolean => r.correct.tagValid && r.correct.plaintextMatches;
+
 /** 500 → "0.500 ms" */
 export const formatMs = (us: number): string => `${(us / 1000).toFixed(3)} ms`;
 /** 1184 → "1,184 B" */
@@ -143,6 +161,8 @@ export type Lane = {
   /** op = a computation (timed), net = something crosses the wire (bytes), skip = not needed. */
   kind: LaneKind;
   us: number;
+  /** For "op" lanes: false until the benchmark has measured this step. */
+  timed: boolean;
   bytes: number;
   skipText?: string;
   props: Prop[];
@@ -150,12 +170,12 @@ export type Lane = {
 
 /** ML-KEM: Alice makes keys, Bob locks a secret in a box, Alice unlocks it. */
 function kemLane(r: MethodResult, phase: number): Lane {
-  const base = { key: r.method, name: r.method, us: 0, bytes: 0 };
+  const base = { key: r.method, name: r.method, us: 0, timed: true, bytes: 0 };
   const pk = bytesSent(r, "publicKey");
   const ct = bytesSent(r, "ciphertext");
   switch (phase) {
     case 0:
-      return { ...base, kind: "op", us: medianUs(r, "keygen"),
+      return { ...base, kind: "op", ...opTime(r, "keygen"),
         caption: "Alice makes a public/private key pair (KeyGen)",
         props: [appear("lock", "aliceHand", 0.1, "alice"), appear("key", "aliceFront", 0.5)] };
     case 1:
@@ -163,7 +183,7 @@ function kemLane(r: MethodResult, phase: number): Lane {
         caption: "Alice sends her public key to Bob",
         props: [still("key", "aliceFront"), travel("lock", at("aliceHand"), at("bobFront"), pk, "alice"), eveCopy("lock", "alice")] };
     case 2:
-      return { ...base, kind: "op", us: medianUs(r, "encaps"),
+      return { ...base, kind: "op", ...opTime(r, "encaps"),
         caption: "Bob creates a secret and locks it with Alice's padlock (Encapsulation)",
         props: [still("key", "aliceFront"), appear("gem", "bobHand", 0.1), vanish("lock", "bobFront", 0.7, "alice"), appear("box", "bobFront", 0.9)] };
     case 3:
@@ -171,7 +191,7 @@ function kemLane(r: MethodResult, phase: number): Lane {
         caption: "Bob sends the locked box to Alice",
         props: [still("key", "aliceFront"), still("gem", "bobHand"), travel("box", at("bobFront"), at("aliceHand"), ct), eveCopy("box")] };
     default:
-      return { ...base, kind: "op", us: medianUs(r, "decaps"),
+      return { ...base, kind: "op", ...opTime(r, "decaps"),
         caption: "Alice opens the box with her private key (Decapsulation)",
         props: [still("key", "aliceFront"), still("gem", "bobHand"), vanish("box", "aliceHand", 0.4), appear("gem", "aliceHand", 0.8)] };
   }
@@ -179,11 +199,11 @@ function kemLane(r: MethodResult, phase: number): Lane {
 
 /** X25519: both make keys, swap padlocks, each computes the same gem. Phases 4–5 are not needed. */
 function dhLane(r: MethodResult, phase: number): Lane {
-  const base = { key: r.method, name: r.method, us: 0, bytes: 0 };
+  const base = { key: r.method, name: r.method, us: 0, timed: true, bytes: 0 };
   const keysBoth = [still("key", "bobHand"), still("key", "aliceHand")];
   switch (phase) {
     case 0:
-      return { ...base, kind: "op", us: medianUs(r, "keygen") * 2,
+      return { ...base, kind: "op", ...opTime(r, "keygen", 2),
         caption: "Bob and Alice each make a key pair",
         props: [appear("lock", "bobFront", 0.1, "bob"), appear("key", "bobHand", 0.5), appear("lock", "aliceFront", 0.1, "alice"), appear("key", "aliceHand", 0.5)] };
     case 1: {
@@ -196,7 +216,7 @@ function dhLane(r: MethodResult, phase: number): Lane {
           eveCopy("lock", "bob")] };
     }
     case 2:
-      return { ...base, kind: "op", us: medianUs(r, "kex") * 2,
+      return { ...base, kind: "op", ...opTime(r, "kex", 2),
         caption: "Each combines their private key with the other's padlock (Key agreement)",
         props: [...keysBoth, vanish("lock", "crossLeft", 0.4, "alice", "low"), vanish("lock", "crossRight", 0.4, "bob", "high"),
           appear("gem", "bobFront", 0.8), appear("gem", "aliceFront", 0.8)] };
@@ -224,6 +244,7 @@ export function messageLane(results: MethodResult[]): Lane {
     caption: "Derive AES key (HKDF) → encrypt (AES-256-GCM) → send → check tag → decrypt",
     kind: "net",
     us: 0,
+    timed: true,
     bytes,
     props: [still("gem", "bobHand"), still("gem", "aliceHand"), travel("env", at("bobFront"), at("aliceFront"), bytes), eveCopy("env")],
   };
@@ -235,14 +256,21 @@ export function lanesFor(results: MethodResult[], phase: number): Lane[] {
 
 /* ───────────── Totals under the lanes ───────────── */
 
-/** Rank of each timed lane in this phase (0 = fastest). Only when 2+ lanes are timed. */
+/** Rank of each measured lane in this phase (0 = fastest). Only when 2+ lanes have real times. */
 export function speedRanks(lanes: Lane[]): Map<string, number> {
-  const ops = lanes.filter((l) => l.kind === "op").sort((a, b) => a.us - b.us);
+  const ops = lanes.filter((l) => l.kind === "op" && l.timed).sort((a, b) => a.us - b.us);
   return new Map(ops.length > 1 ? ops.map((l, i) => [l.key, i]) : []);
 }
 
+export type Total = {
+  method: string;
+  /** null when a finished step has no measured time yet. */
+  us: number | null;
+  bytes: number;
+};
+
 /** Running totals per method ("so far" boxes), counting every phase that has finished. */
-export function soFar(results: MethodResult[], phase: number, phaseDone: boolean) {
+export function soFar(results: MethodResult[], phase: number, phaseDone: boolean): Total[] {
   const finished = (i: number) => i < phase || (i === phase && phaseDone);
   return results.map((r) => {
     let us = 0;
@@ -257,6 +285,6 @@ export function soFar(results: MethodResult[], phase: number, phaseDone: boolean
       us += messageUs(r);
       bytes += bytesSent(r, "message");
     }
-    return { method: r.method, us, bytes };
+    return { method: r.method, us: fullyTimed(r) ? us : null, bytes };
   });
 }

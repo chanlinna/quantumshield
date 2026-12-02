@@ -2,9 +2,9 @@ import { EXPECTED_SIZES } from "../../shared/constants";
 import type { MethodName, MethodResult, Timing, Transmitted } from "../../shared/types";
 
 /**
- * FAKE data for building the animation before it is wired to real runs (issue #5).
- * Times are round made-up numbers, not measurements. Labels match runExchange in
- * src/crypto/exchange.ts. Replaced by real results in issue #6.
+ * TEST DATA ONLY. Fake results with round made-up times, for tests that need fixed numbers
+ * (real timings change every run). The app itself uses real runExchange results.
+ * Labels match runExchange in src/crypto/exchange.ts.
  */
 const FAKE_US: Record<MethodName, Record<string, number>> = {
   "ML-KEM-512": { keygen: 500, encaps: 550, decaps: 700, hkdf: 20, encrypt: 30, decrypt: 30 },
