@@ -1,6 +1,10 @@
 
 // Symmetric channel: HKDF-SHA256 key derivation + AES-256-GCM.
 
+// What Bob sends: the 12-byte nonce (iv) and the AES-GCM output. Web Crypto
+// appends the 16-byte authentication tag to the encrypted message, so the
+// final 16 bytes of 'ciphertex' are the tag and the bytes before them are
+// the encrypted message. An empty message gives exactly 16 bytes (tag only).
 export type Sealed = {
   iv: Uint8Array;
   ciphertext: Uint8Array;
