@@ -1,5 +1,6 @@
 import { useState } from "react";
 import LiveExchange from "../../animation/LiveExchange";
+import { makeFakeResults } from "../../animation/fixtures/fakeResults";
 import type { MethodName, MethodResult } from "../../shared/types";
 import { formatBytes } from "./comparison";
 import { buildSteps } from "./steps";
@@ -10,6 +11,8 @@ export default function ExchangeSteps({ results }: { results: MethodResult[] }) 
 
   const result = results.find((r) => r.method === chosen) ?? results[0];
   const steps = buildSteps(result);
+  const message = result.decryptedMessage ?? "";
+  const previewResults = makeFakeResults(message);
 
   return (
     <section className="card">
@@ -28,11 +31,11 @@ export default function ExchangeSteps({ results }: { results: MethodResult[] }) 
         ))}
       </div>
 
-      {/* Role 1's animated view. It renders nothing until Role 1 implements it. */}
-      <LiveExchange />
+      {/* Role 1's animated view. Issue #5: fake data preview; issue #6 switches it to `results`. */}
+      <LiveExchange results={previewResults} message={message} />
       <p className="hint placeholder-note">
-        Animated live exchange: provided by the ML-KEM team member (LiveExchange), not available yet. The steps
-        below use the real values from your last Send.
+        Animated live exchange: a preview with fake timings until it is connected to real results. The steps below
+        use the real values from your last Send.
       </p>
 
       <ol className="steps">
