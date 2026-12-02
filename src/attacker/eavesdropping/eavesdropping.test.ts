@@ -1,35 +1,40 @@
 import { describe, expect, it } from "vitest";
-import type { MethodResult } from "../../shared/types";
+import { runExchange } from "../../crypto/exchange";
+import { METHODS } from "../../shared/constants";
 import { capturedBytes, eveCapture } from "./eveCapture";
 import { verdict, verdictDetail } from "./verdict";
 
-const fakeResult: MethodResult = {
-    method: "ML-KEM-768",
-    correct: { secretsMatch: true, tagValid: true, plaintextMatches: true },
-    transmitted: [
-        { label: "Alice public key", from: "Alice", bytes: 1184, hex: "ab" },
-        { label: "KEM ciphertext", from: "Bob", bytes: 1088, hex: "cd" },
-        { label: "IV + encrypted message", from: "Bob", bytes: 40, hex: "ef" },
-    ],
-    timings: {},
-    totalUs: 0,
-    totalBytes: 2312,
-};
+describe.each(METHODS)("eavesdropping: %s", (method) => {
+    it("Eve captures exactly what was transmitted, and only public data", async () => {
+        const result = await runExchange(method, "hello Bob");
+        const captured = eveCapture(result);
 
-describe("eavesdropping", () => {
-    it("Eve captures only public data", () => {
-        const captured = eveCapture(fakeResult);
-        expect(captured).toHaveLength(3);
-        expect(capturedBytes(captured)).toBe(2312);
-        expect(captured.every((t) => !/secret|shared/i.test(t.label))).toBe(true);
-        captured[0].label = "changed";
-        expect(fakeResult.transmitted[0].label).toBe("Alice public key"); // copy, not alias
+        expect(captured).toHaveLength(result.transmitted.length);
+        expect(capturedBytes(captured)).toBe(result.totalBytes);
+        expect(captured.every((t) => !/secret|private/i.test(t.label))).toBe(true);
+        expect(captured.some((t) => t.label.includes("ciphertext"))).toBe(true);
+
+        const plaintextHex = Array.from(new TextEncoder().encode("hello Bob"), (b) =>
+            b.toString(16).padStart(2, "0"),
+        ).join("");
+        expect(captured.every((t) => !t.hex.includes(plaintextHex))).toBe(true);
     });
 
-    it("verdict: quantum breaks X25519 only", () => {
+    it("returns copies, not references", async () => {
+        const result = await runExchange(method, "hi");
+        const captured = eveCapture(result);
+        captured[0].label = "changed";
+        expect(result.transmitted[0].label).not.toBe("changed");
+    });
+});
+
+describe("verdict", () => {
+    it("quantum breaks X25519 only", () => {
         expect(verdictDetail("X25519", "classical").safe).toBe(true);
         expect(verdictDetail("X25519", "quantum").safe).toBe(false);
+        expect(verdictDetail("ML-KEM-512", "classical").safe).toBe(true);
         expect(verdictDetail("ML-KEM-512", "quantum").safe).toBe(true);
+        expect(verdictDetail("ML-KEM-768", "classical").safe).toBe(true);
         expect(verdictDetail("ML-KEM-768", "quantum").safe).toBe(true);
         expect(verdict("X25519", "quantum")).toMatch(/Shor/);
     });
