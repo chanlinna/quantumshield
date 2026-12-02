@@ -7,9 +7,14 @@ import {
 import { METHODS } from "../../shared/constants";
 import type { MethodName } from "../../shared/types";
 import { useRun } from "../../state/RunContext";
+import BenchmarkSection, { type BenchmarkState } from "./BenchmarkSection";
+import ComparisonSection from "./ComparisonSection";
 import CorrectnessTable from "./CorrectnessTable";
+import DataBreakdown from "./DataBreakdown";
+import ExchangeSteps from "./ExchangeSteps";
 import MethodCard from "./MethodCard";
 import { runAll, type MethodState } from "./runAll";
+import { runBenchmark, withTimings, type BenchmarkTimings } from "./runBenchmark";
 
 type TestsState = {
   status: "idle" | "running" | "done" | "error";
@@ -27,7 +32,7 @@ function idleMethods(): Record<MethodName, MethodState> {
 }
 
 export default function ExperimentPage() {
-  const { setResults } = useRun();
+  const { results, setResults } = useRun();
 
   const [message, setMessage] = useState("Hello Alice!");
   const [methods, setMethods] = useState<Record<MethodName, MethodState>>(idleMethods);
@@ -38,6 +43,9 @@ export default function ExperimentPage() {
     error: null,
   });
 
+  const [benchmark, setBenchmark] = useState<BenchmarkState>({ status: "idle" });
+  const byMethod: BenchmarkTimings = benchmark.status === "done" ? benchmark.byMethod : {};
+
   const messageBytes = new TextEncoder().encode(message).length;
   const sending = METHODS.some((method) => methods[method].status === "running");
   const testing = tests.status === "running";
@@ -47,7 +55,16 @@ export default function ExperimentPage() {
     const successful = await runAll(sentMessage, (method, state) =>
       setMethods((previous) => ({ ...previous, [method]: state })),
     );
-    if (successful.length > 0) setResults(successful);
+    if (successful.length > 0) setResults(successful.map((r) => withTimings(r, byMethod)));
+  }
+
+  async function handleRunBenchmark() {
+    setBenchmark({ status: "running" });
+    const outcome = await runBenchmark();
+    setBenchmark(outcome);
+    if (outcome.status === "done" && results) {
+      setResults(results.map((r) => withTimings(r, outcome.byMethod)));
+    }
   }
 
   async function handleRunTests() {
@@ -67,6 +84,12 @@ export default function ExperimentPage() {
       });
     }
   }
+
+  const sendResults = METHODS.flatMap((method) => {
+    const result = methods[method].result;
+    return result ? [withTimings(result, byMethod)] : [];
+  });
+  const failedMethods = METHODS.filter((method) => methods[method].status === "error");
 
   const { progress } = tests;
   const finishedRuns = progress
@@ -105,9 +128,22 @@ export default function ExperimentPage() {
       <h2>Results</h2>
       <div className="method-grid">
         {METHODS.map((method) => (
-          <MethodCard key={method} method={method} state={methods[method]} />
+          <MethodCard
+            key={method}
+            method={method}
+            state={
+              methods[method].result
+                ? { ...methods[method], result: withTimings(methods[method].result, byMethod) }
+                : methods[method]
+            }
+          />
         ))}
       </div>
+
+      <ComparisonSection results={sendResults} failed={failedMethods} byMethod={byMethod} />
+      <ExchangeSteps results={sendResults} />
+      <BenchmarkSection state={benchmark} onRun={handleRunBenchmark} />
+      <DataBreakdown results={sendResults} />
 
       <div className="card tests">
         <h2>100-run correctness test</h2>
