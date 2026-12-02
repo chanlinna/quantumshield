@@ -32,16 +32,9 @@ describe("ExperimentPage (first render)", () => {
     expect(html).toContain("12 bytes"); // "Hello Alice!"
   });
 
-  it("enables Send, and Run 100 Tests is a separate button", () => {
+  it("enables Send", () => {
     expect(html).toMatch(/<button[^>]*class="btn btn-primary"[^>]*>Send<\/button>/);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Send<\/button>/);
-    expect(html).toContain("Run 100 Tests");
-  });
-
-  it("shows empty states and one card per method", () => {
-    expect(html).toContain("Not run yet.");
-    expect(html.match(/Press Send to run this method\./g)).toHaveLength(3);
-    for (const name of ["ML-KEM-512", "ML-KEM-768", "X25519"]) expect(html).toContain(name);
   });
 });
 

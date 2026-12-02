@@ -45,6 +45,7 @@ export default function ExperimentPage() {
   });
 
   const [benchmark, setBenchmark] = useState<BenchmarkState>({ status: "idle" });
+  const [animationDone, setAnimationDone] = useState(false);
   const byMethod: BenchmarkTimings = benchmark.status === "done" ? benchmark.byMethod : {};
 
   const messageBytes = new TextEncoder().encode(message).length;
@@ -91,6 +92,9 @@ export default function ExperimentPage() {
     return result ? [withTimings(result, byMethod)] : [];
   });
   const failedMethods = METHODS.filter((method) => methods[method].status === "error");
+  // Results appear once the animation is finished or skipped. If every method failed there is no
+  // animation, so the results (with the errors) show straight away.
+  const showResults = animationDone || (sendResults.length === 0 && failedMethods.length > 0);
 
   const { progress } = tests;
   const finishedRuns = progress
@@ -126,63 +130,68 @@ export default function ExperimentPage() {
         </button>
       </div>
 
-      <h2>Results</h2>
-      <div className="method-grid">
-        {METHODS.map((method) => (
-          <MethodCard
-            key={method}
-            method={method}
-            state={
-              methods[method].result
-                ? { ...methods[method], result: withTimings(methods[method].result, byMethod) }
-                : methods[method]
-            }
-          />
-        ))}
-      </div>
+      <ExchangeSteps results={sendResults} onFinishedChange={setAnimationDone} />
 
-      <ComparisonSection results={sendResults} failed={failedMethods} byMethod={byMethod} />
-      <ExchangeSteps results={sendResults} />
-      <BenchmarkSection state={benchmark} onRun={handleRunBenchmark} />
-      <DatasetSection />
-      <DataBreakdown results={sendResults} />
-
-      <div className="card tests">
-        <h2>100-run correctness test</h2>
-        <p className="hint">
-          Runs 100 full exchanges per method in this browser, and in each run flips one bit of the
-          authentication tag to check that AES-GCM rejects it. This tests correctness only, not
-          speed.
-        </p>
-        <button type="button" className="btn" onClick={handleRunTests} disabled={testing}>
-          {testing ? "Running…" : "Run 100 Tests"}
-        </button>
-
-        {tests.status === "idle" && <p className="hint">Not run yet.</p>}
-
-        {testing && (
-          <div role="status" aria-live="polite">
-            <p>
-              {progress
-                ? `${progress.method} · ${progress.completed} / ${progress.total} (method ${
-                    METHODS.indexOf(progress.method) + 1
-                  } of ${METHODS.length})`
-                : "Starting…"}
-            </p>
-            <progress className="progress" max={totalRuns} value={finishedRuns} />
+      {showResults && (
+        <>
+          <h2>Results</h2>
+          <div className="method-grid">
+            {METHODS.map((method) => (
+              <MethodCard
+                key={method}
+                method={method}
+                state={
+                  methods[method].result
+                    ? { ...methods[method], result: withTimings(methods[method].result, byMethod) }
+                    : methods[method]
+                }
+              />
+            ))}
           </div>
-        )}
 
-        {tests.status === "error" && (
-          <p className="error-text" role="alert">
-            The test could not finish: {tests.error}
-          </p>
-        )}
+          <ComparisonSection results={sendResults} failed={failedMethods} byMethod={byMethod} />
+          <BenchmarkSection state={benchmark} onRun={handleRunBenchmark} />
+          <DatasetSection />
+          <DataBreakdown results={sendResults} />
 
-        {tests.status === "done" && tests.summaries && (
-          <CorrectnessTable summaries={tests.summaries} />
-        )}
-      </div>
+          <div className="card tests">
+            <h2>100-run correctness test</h2>
+            <p className="hint">
+              Runs 100 full exchanges per method in this browser, and in each run flips one bit of the
+              authentication tag to check that AES-GCM rejects it. This tests correctness only, not
+              speed.
+            </p>
+            <button type="button" className="btn" onClick={handleRunTests} disabled={testing}>
+              {testing ? "Running…" : "Run 100 Tests"}
+            </button>
+
+            {tests.status === "idle" && <p className="hint">Not run yet.</p>}
+
+            {testing && (
+              <div role="status" aria-live="polite">
+                <p>
+                  {progress
+                    ? `${progress.method} · ${progress.completed} / ${progress.total} (method ${
+                        METHODS.indexOf(progress.method) + 1
+                      } of ${METHODS.length})`
+                    : "Starting…"}
+                </p>
+                <progress className="progress" max={totalRuns} value={finishedRuns} />
+              </div>
+            )}
+
+            {tests.status === "error" && (
+              <p className="error-text" role="alert">
+                The test could not finish: {tests.error}
+              </p>
+            )}
+
+            {tests.status === "done" && tests.summaries && (
+              <CorrectnessTable summaries={tests.summaries} />
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
