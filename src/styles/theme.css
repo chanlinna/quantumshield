@@ -57,3 +57,214 @@ body {
   font-size: 0.85rem;
   border-top: 1px solid #dde1e7;
 }
+
+/* ---------- Shell and Experiment page ---------- */
+
+:root {
+  --border: #dfe2e7;
+  --muted: #4a5361;
+  --ok: #14532d;
+  --ok-bg: #dcf2e3;
+  --fail: #b91c1c;
+  --fail-bg: #fde8e8;
+}
+
+.layout-header {
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+}
+
+.layout-header nav a {
+  display: inline-block;
+  padding: 0.5rem 0.25rem;
+}
+
+.layout-header nav a:focus-visible,
+.btn:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.experiment {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.lead {
+  color: var(--muted);
+  margin-top: 0;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.method-grid .card {
+  margin-bottom: 0;
+}
+
+.method-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.method-card-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #eef0f3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.badge-fail {
+  background: var(--fail-bg);
+  color: var(--fail);
+}
+
+.checks {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0;
+}
+
+.check {
+  padding: 0.15rem 0;
+}
+
+.check-ok {
+  color: var(--ok);
+}
+
+.check-fail {
+  color: var(--fail);
+  font-weight: 600;
+}
+
+.decrypted {
+  overflow-wrap: anywhere;
+}
+
+.error-text {
+  color: var(--fail);
+}
+
+.error-text:empty {
+  display: none;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table-wrap th,
+.table-wrap td {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #eef0f3;
+  white-space: nowrap;
+}
+
+.table-wrap thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.progress {
+  width: 100%;
+  height: 12px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.tests h2 {
+  margin-top: 0;
+}
+
+.tests .btn {
+  margin: 0.25rem 0 0.75rem;
+}
