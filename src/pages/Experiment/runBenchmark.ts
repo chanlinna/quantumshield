@@ -1,4 +1,4 @@
-import { runExperiments } from "../../benchmark/runExperiments";
+import { DEFAULT_MESSAGE_BYTES, runExperiments, type ProgressFn } from "../../benchmark/runExperiments";
 import { METHODS } from "../../shared/constants";
 import type { MethodName, MethodResult, Timing } from "../../shared/types";
 
@@ -11,7 +11,7 @@ export type BenchmarkTimings = Partial<Record<MethodName, MethodTimings>>;
 
 export type BenchmarkOutcome =
   | { status: "waiting" } 
-  | { status: "done"; byMethod: BenchmarkTimings; problems: string[] }
+  | { status: "done"; byMethod: BenchmarkTimings; problems: string[]; messageBytes: number }
   | { status: "error"; message: string };
 
 function isPlaceholder(error: unknown): boolean {
@@ -76,10 +76,13 @@ export function extractTimings(output: unknown): {
   return { byMethod, problems };
 }
 
-export async function runBenchmark(): Promise<BenchmarkOutcome> {
+export async function runBenchmark(
+  options: { messageBytes?: number; onProgress?: ProgressFn } = {},
+): Promise<BenchmarkOutcome> {
+  const messageBytes = options.messageBytes ?? DEFAULT_MESSAGE_BYTES;
   let output: unknown;
   try {
-    output = await runExperiments();
+    output = await runExperiments({ messageBytes, onProgress: options.onProgress });
   } catch (error) {
     if (isPlaceholder(error)) return { status: "waiting" };
     return { status: "error", message: error instanceof Error ? error.message : String(error) };
@@ -89,7 +92,7 @@ export async function runBenchmark(): Promise<BenchmarkOutcome> {
   if (Object.keys(byMethod).length === 0) {
     return { status: "error", message: problems.join(" ") || "The benchmark returned no timings." };
   }
-  return { status: "done", byMethod, problems };
+  return { status: "done", byMethod, problems, messageBytes };
 }
 
 export function withTimings(result: MethodResult, byMethod: BenchmarkTimings): MethodResult {

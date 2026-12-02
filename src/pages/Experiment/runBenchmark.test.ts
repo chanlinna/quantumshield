@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runExperiments } from "../../benchmark/runExperiments";
+import { DEFAULT_MESSAGE_BYTES, runExperiments } from "../../benchmark/runExperiments";
 import type { MethodResult } from "../../shared/types";
 import { extractTimings, runBenchmark, withTimings } from "./runBenchmark";
 
 vi.mock("../../benchmark/runExperiments", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../benchmark/runExperiments")>();
-  return { runExperiments: vi.fn(actual.runExperiments) };
+  return { ...actual, runExperiments: vi.fn(actual.runExperiments) };
 });
 
 afterEach(() => vi.mocked(runExperiments).mockReset());
@@ -43,6 +43,25 @@ describe("runBenchmark", () => {
     if (outcome.status !== "done") return;
     expect(outcome.problems).toEqual([]);
     expect(outcome.byMethod["X25519"]).toEqual({ timings: { keygen: t(30), kex: t(40) }, totalUs: 90 });
+  });
+
+  it("passes the message size and progress callback to the runner and reports the size", async () => {
+    vi.mocked(runExperiments).mockResolvedValue([fakeResult("X25519", { kex: t(5) }, 9)]);
+    const onProgress = vi.fn();
+
+    const outcome = await runBenchmark({ messageBytes: 42, onProgress });
+
+    expect(runExperiments).toHaveBeenCalledWith({ messageBytes: 42, onProgress });
+    expect(outcome).toMatchObject({ status: "done", messageBytes: 42 });
+  });
+
+  it("uses the runner's default message size when none is given", async () => {
+    vi.mocked(runExperiments).mockResolvedValue([fakeResult("X25519", { kex: t(5) }, 9)]);
+
+    const outcome = await runBenchmark();
+
+    expect(runExperiments).toHaveBeenCalledWith({ messageBytes: DEFAULT_MESSAGE_BYTES, onProgress: undefined });
+    expect(outcome).toMatchObject({ status: "done", messageBytes: DEFAULT_MESSAGE_BYTES });
   });
 
   it("reports an error, not 'waiting', for any other runner failure", async () => {

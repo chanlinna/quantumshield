@@ -61,8 +61,11 @@ export default function ExperimentPage() {
   }
 
   async function handleRunBenchmark() {
-    setBenchmark({ status: "running" });
-    const outcome = await runBenchmark();
+    setBenchmark({ status: "running", progress: null });
+    const outcome = await runBenchmark({
+      messageBytes,
+      onProgress: (progress) => setBenchmark({ status: "running", progress }),
+    });
     setBenchmark(outcome);
     if (outcome.status === "done" && results) {
       setResults(results.map((r) => withTimings(r, outcome.byMethod)));

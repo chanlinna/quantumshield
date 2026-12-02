@@ -20,6 +20,25 @@ describe("BenchmarkSection", () => {
     expect(render({ status: "waiting" })).toContain("Waiting for the benchmark runner.");
     expect(render({ status: "error", message: "boom" })).toContain("Benchmark failed: boom");
   });
+
+  it("shows the runner's settings, live progress and the measured message size", () => {
+    const render = (state: Parameters<typeof BenchmarkSection>[0]["state"]) =>
+      renderToStaticMarkup(<BenchmarkSection state={state} onRun={() => {}} />);
+
+    expect(render({ status: "idle" })).toContain("5 warm-up rounds are discarded, then 30 samples are taken, each the average of 100 calls");
+    const running = render({ status: "running", progress: { done: 3, total: 17, label: "ML-KEM-512 decaps" } });
+    expect(running).toContain("Measuring ML-KEM-512 decaps · step 4 of 17");
+    expect(running).toMatch(/<progress[^>]*max="17"[^>]*value="3"/);
+
+    const done = render({
+      status: "done",
+      byMethod: { X25519: { timings: { kex: { median: 40, min: 39, max: 41 } }, totalUs: 90 } },
+      problems: [],
+      messageBytes: 12,
+    });
+    expect(done).toContain("Measured with a 12-byte test message.");
+    expect(done).toContain("X25519 counts key generation and key agreement twice");
+  });
 });
 
 describe("TimingTable", () => {
