@@ -16,7 +16,7 @@ export async function tryDecrypt(key: CryptoKey, sealed: Sealed): Promise<{ ok: 
     }
 }
 
-export async function runTamper(method:MethodName, message: "Pay bob 10 dollar") {
+export async function runTamper(method:MethodName, message = "Pay bob 10 dollar") {
     const kex = getKex(method);
     const alice = kex.keygen();
     const bob = kex.encaps(alice.pk);
