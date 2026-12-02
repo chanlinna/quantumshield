@@ -79,6 +79,7 @@ describe("DataBreakdown and ExchangeSteps", () => {
     const html = renderToStaticMarkup(<ExchangeSteps results={results} />);
 
     expect(html).toContain("Alice generates an ML-KEM-512 key pair.");
+    expect(html).toContain("Animated live exchange");
     expect(html).toContain("✓ Tag valid, message decrypted correctly");
   });
 

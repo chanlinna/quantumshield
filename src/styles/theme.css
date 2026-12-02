@@ -410,3 +410,13 @@ body {
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+.method-card .decrypted {
+  max-height: 6.5em;
+  overflow-y: auto;
+}
+
+.placeholder-note {
+  border-left: 3px solid #bfd0f7;
+  padding-left: 0.75rem;
+}

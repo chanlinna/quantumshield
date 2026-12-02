@@ -75,6 +75,7 @@ export default function ComparisonSection({
           <BarChartCard
             title="Total data sent"
             note="(bytes, lower is less traffic)"
+            unit="Bytes"
             data={results.map((r) => ({ name: r.method, value: r.totalBytes }))}
             format={formatBytes}
           />
@@ -84,6 +85,7 @@ export default function ComparisonSection({
             <BarChartCard
               title="Total time"
               note="(µs from the benchmark, lower is faster)"
+              unit="Microseconds (µs)"
               data={timed.map((r) => ({ name: r.method, value: byMethod[r.method]?.totalUs ?? 0 }))}
               format={formatUs}
             />

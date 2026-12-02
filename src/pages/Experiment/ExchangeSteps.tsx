@@ -30,6 +30,10 @@ export default function ExchangeSteps({ results }: { results: MethodResult[] }) 
 
       {/* Role 1's animated view. It renders nothing until Role 1 implements it. */}
       <LiveExchange />
+      <p className="hint placeholder-note">
+        Animated live exchange: provided by the ML-KEM team member (LiveExchange), not available yet. The steps
+        below use the real values from your last Send.
+      </p>
 
       <ol className="steps">
         {steps.map((step, index) => (
