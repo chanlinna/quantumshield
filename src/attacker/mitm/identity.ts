@@ -16,5 +16,5 @@ export function verifyPublicKey(
     exchangePublicKey: Uint8Array,
     signature: Uint8Array
 ): boolean {
-    return ml_dsa65.verify(aliceVerifyKey, exchangePublicKey, signature);
+    return ml_dsa65.verify(signature, exchangePublicKey, aliceVerifyKey);
 }
