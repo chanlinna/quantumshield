@@ -144,6 +144,30 @@ export default function ExperimentPage() {
         </button>
       </div>
 
+      {/* Empty state from the mockup, shown until the first successful Send. */}
+      {lastSent === null && (
+        <section className="preview">
+          <h2>What you'll get</h2>
+          <div className="preview-grid">
+            <div>
+              <b>A one-line answer</b>
+              <br />
+              Did it work, which is faster, which sends more data.
+            </div>
+            <div>
+              <b>A comparison table and charts</b>
+              <br />
+              ML-KEM-512, ML-KEM-768 and X25519 side by side.
+            </div>
+            <div>
+              <b>Step-by-step details</b>
+              <br />
+              Every step between Bob and Alice, if you want to dig in.
+            </div>
+          </div>
+        </section>
+      )}
+
       <ExchangeSteps results={sendResults} onFinishedChange={setAnimationDone} />
 
       {showResults && (

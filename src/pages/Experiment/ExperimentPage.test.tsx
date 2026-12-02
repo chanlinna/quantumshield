@@ -32,6 +32,13 @@ describe("ExperimentPage (first render)", () => {
     expect(html).toContain("12 bytes"); // "Hello Alice!"
   });
 
+  it("shows the 'What you'll get' empty state before the first Send", () => {
+    expect(html).toContain("What you&#x27;ll get");
+    expect(html).toContain("A one-line answer");
+    expect(html).toContain("A comparison table and charts");
+    expect(html).toContain("Step-by-step details");
+  });
+
   it("enables Send", () => {
     expect(html).toMatch(/<button[^>]*class="btn btn-primary"[^>]*>Send<\/button>/);
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Send<\/button>/);

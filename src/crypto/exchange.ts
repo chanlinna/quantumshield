@@ -112,7 +112,9 @@ async function runCore(method: MethodName, message: string) {
     },
     decryptedMessage: plaintext,
     transmitted: sent,
-
+    // Not measured here: timing belongs to Role 1's benchmark runner. Until that
+    // is integrated, `timings: {}` and `totalUs: 0` mean "not measured yet"
+    // (team decision; both fields stay required in the shared type).
     timings: {},
     totalUs: 0,
     totalBytes: sent.reduce((total, item) => total + item.bytes, 0),
