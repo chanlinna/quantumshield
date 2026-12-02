@@ -4,6 +4,7 @@ export type Timing = { median: number; min: number; max: number }; // microsecon
 export type MethodResult = {
   method: MethodName;
   correct: { secretsMatch: boolean; tagValid: boolean; plaintextMatches: boolean };
+  decryptedMessage: "Hello Alice!",
   transmitted: Transmitted[];
   timings: Record<string, Timing>; // keygen, encaps, decaps, kex, hkdf, encrypt, decrypt
   totalUs: number;
