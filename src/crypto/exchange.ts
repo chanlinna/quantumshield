@@ -1,12 +1,31 @@
-
 import type { MethodName, MethodResult, Transmitted } from "../shared/types";
 import {
+  mlkemDecapsulate,
   mlkemEncapsulate,
   mlkemKeygen,
-  mlkemDecapsulate,
 } from "./mlkem/mlkem";
 import { x25519Keygen, x25519SharedSecret } from "./x25519/x25519";
-import { deriveKey, encrypt, decrypt } from "./channel/channel";
+import {
+  decrypt,
+  deriveKey,
+  encrypt,
+  flipTagBit,
+  type Sealed,
+} from "./channel/channel";
+
+const HKDF_INFO = "QuantumShield";
+
+export type TamperStatus = {
+  attempted: boolean; 
+  rejected: boolean;
+  originalStillDecrypts: boolean; 
+  error?: string;
+};
+
+export type ExchangeWithTamperCheck = {
+  result: MethodResult;
+  tamper: TamperStatus;
+};
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -14,216 +33,136 @@ function toHex(bytes: Uint8Array): string {
     .join("");
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
 function transmitted(
   label: string,
   from: "Bob" | "Alice",
   bytes: Uint8Array,
 ): Transmitted {
-  return {
-    label,
-    from,
-    bytes: bytes.length,
-    hex: toHex(bytes),
-  };
+  return { label, from, bytes: bytes.length, hex: toHex(bytes) };
 }
 
-function singleTiming(microseconds: number) {
-  return {
-    median: microseconds,
-    min: microseconds,
-    max: microseconds,
-  };
-}
+function establishSecrets(method: MethodName) {
+  const sent: Transmitted[] = [];
 
-/** Run one full key exchange + encrypted message for the given method. */
-export async function runExchange(
-  method: MethodName,
-  message: string,
-): Promise<MethodResult> {
-  const transmittedData: Transmitted[] = [];
-
-  let bobSharedSecret: Uint8Array;
-  let aliceSharedSecret: Uint8Array;
-
-  // X25519 exchange
   if (method === "X25519") {
-    const totalStart = performance.now();
-
-    const keygenStart = performance.now();
-
-    // Alice and Bob each generate an X25519 key pair.
     const alice = x25519Keygen();
     const bob = x25519Keygen();
 
-    const keygenEnd = performance.now();
-
-    transmittedData.push(
+    sent.push(
       transmitted("Alice public key", "Alice", alice.publicKey),
       transmitted("Bob public key", "Bob", bob.publicKey),
     );
 
-    const kexStart = performance.now();
-
-    // Both sides independently calculate the same shared secret.
-    bobSharedSecret = x25519SharedSecret(
-      bob.secretKey,
-      alice.publicKey,
-    );
-
-    aliceSharedSecret = x25519SharedSecret(
-      alice.secretKey,
-      bob.publicKey,
-    );
-
-    const kexEnd = performance.now();
-
-    const hkdfStart = performance.now();
-
-    const bobKey = await deriveKey(bobSharedSecret, "QuantumShield");
-    const aliceKey = await deriveKey(aliceSharedSecret, "QuantumShield");
-
-    const hkdfEnd = performance.now();
-
-    const encryptStart = performance.now();
-
-    // Bob encrypts the message for Alice.
-    const sealed = await encrypt(bobKey, message);
-
-    const encryptEnd = performance.now();
-
-    transmittedData.push(
-      transmitted("AES-GCM IV", "Bob", sealed.iv),
-      transmitted("AES-GCM ciphertext + tag", "Bob", sealed.ciphertext),
-    );
-
-    const decryptStart = performance.now();
-
-    let plaintext = "";
-    let tagValid = true;
-
-    try {
-      plaintext = await decrypt(aliceKey, sealed);
-    } catch {
-      tagValid = false;
-    }
-
-    const decryptEnd = performance.now();
-    const totalEnd = performance.now();
-
     return {
-      method,
-      correct: {
-        secretsMatch: toHex(bobSharedSecret) === toHex(aliceSharedSecret),
-        tagValid,
-        plaintextMatches: plaintext === message,
-      },
-      transmitted: transmittedData,
-      timings: {
-        keygen: singleTiming((keygenEnd - keygenStart) * 1000),
-        kex: singleTiming((kexEnd - kexStart) * 1000),
-        hkdf: singleTiming((hkdfEnd - hkdfStart) * 1000),
-        encrypt: singleTiming((encryptEnd - encryptStart) * 1000),
-        decrypt: singleTiming((decryptEnd - decryptStart) * 1000),
-      },
-      totalUs: (totalEnd - totalStart) * 1000,
-      totalBytes: transmittedData.reduce(
-        (total, item) => total + item.bytes,
-        0,
-      ),
+      aliceSecret: x25519SharedSecret(alice.secretKey, bob.publicKey),
+      bobSecret: x25519SharedSecret(bob.secretKey, alice.publicKey),
+      sent,
     };
   }
 
-  // ML-KEM exchange
-  const totalStart = performance.now();
-
-  const kemKeygenStart = performance.now();
-
-  // Alice generates her ML-KEM key pair.
   const alice = mlkemKeygen(method);
-
-  const kemKeygenEnd = performance.now();
-
-  transmittedData.push(
-    transmitted("Alice public key", "Alice", alice.publicKey),
-  );
-
-  const encapsStart = performance.now();
-
-  // Bob encapsulates a shared secret using Alice's public key.
   const encapsulated = mlkemEncapsulate(method, alice.publicKey);
 
-  const encapsEnd = performance.now();
-
-  bobSharedSecret = encapsulated.sharedSecret;
-
-  transmittedData.push(
+  sent.push(
+    transmitted("Alice public key", "Alice", alice.publicKey),
     transmitted("ML-KEM ciphertext", "Bob", encapsulated.cipherText),
   );
 
-  const decapsStart = performance.now();
+  return {
+    aliceSecret: mlkemDecapsulate(
+      method,
+      encapsulated.cipherText,
+      alice.secretKey,
+    ),
+    bobSecret: encapsulated.sharedSecret,
+    sent,
+  };
+}
 
-  // Alice recovers the shared secret.
-  aliceSharedSecret = mlkemDecapsulate(
-    method,
-    encapsulated.cipherText,
-    alice.secretKey,
-  );
+async function runCore(method: MethodName, message: string) {
+  const { aliceSecret, bobSecret, sent } = establishSecrets(method);
 
-  const decapsEnd = performance.now();
+  const bobKey = await deriveKey(bobSecret, HKDF_INFO);
+  const aliceKey = await deriveKey(aliceSecret, HKDF_INFO);
 
-  const hkdfStart = performance.now();
-
-  const bobKey = await deriveKey(bobSharedSecret, "QuantumShield");
-  const aliceKey = await deriveKey(aliceSharedSecret, "QuantumShield");
-
-  const hkdfEnd = performance.now();
-
-  const encryptStart = performance.now();
-
-  // Bob encrypts the message for Alice.
   const sealed = await encrypt(bobKey, message);
-
-  const encryptEnd = performance.now();
-
-  transmittedData.push(
+  sent.push(
     transmitted("AES-GCM IV", "Bob", sealed.iv),
     transmitted("AES-GCM ciphertext + tag", "Bob", sealed.ciphertext),
   );
 
-  const decryptStart = performance.now();
-
   let plaintext = "";
   let tagValid = true;
-
   try {
     plaintext = await decrypt(aliceKey, sealed);
   } catch {
     tagValid = false;
   }
 
-  const decryptEnd = performance.now();
-  const totalEnd = performance.now();
-
-  return {
+  const result: MethodResult = {
     method,
     correct: {
-      secretsMatch: toHex(bobSharedSecret) === toHex(aliceSharedSecret),
+      secretsMatch: sameBytes(aliceSecret, bobSecret),
       tagValid,
-      plaintextMatches: plaintext === message,
+      plaintextMatches: tagValid && plaintext === message,
     },
-    transmitted: transmittedData,
-    timings: {
-      keygen: singleTiming((kemKeygenEnd - kemKeygenStart) * 1000),
-      encaps: singleTiming((encapsEnd - encapsStart) * 1000),
-      decaps: singleTiming((decapsEnd - decapsStart) * 1000),
-      hkdf: singleTiming((hkdfEnd - hkdfStart) * 1000),
-      encrypt: singleTiming((encryptEnd - encryptStart) * 1000),
-      decrypt: singleTiming((decryptEnd - decryptStart) * 1000),
-    },
-    totalUs: (totalEnd - totalStart) * 1000,
-    totalBytes: transmittedData.reduce(
-      (total, item) => total + item.bytes,
-      0,
-    ),
+    decryptedMessage: plaintext,
+    transmitted: sent,
+
+    timings: {},
+    totalUs: 0,
+    totalBytes: sent.reduce((total, item) => total + item.bytes, 0),
   };
+
+  return { result, aliceKey, sealed };
+}
+
+export async function runExchange(
+  method: MethodName,
+  message: string,
+): Promise<MethodResult> {
+  const { result } = await runCore(method, message);
+  return result;
+}
+
+function isAuthenticationFailure(error: unknown): boolean {
+  return (error as { name?: string } | null)?.name === "OperationError";
+}
+
+export async function runExchangeWithTamperCheck(
+  method: MethodName,
+  message: string,
+): Promise<ExchangeWithTamperCheck> {
+  const { result, aliceKey, sealed } = await runCore(method, message);
+
+  const tamper: TamperStatus = {
+    attempted: false,
+    rejected: false,
+    originalStillDecrypts: false,
+  };
+
+  try {
+    const tampered: Sealed = flipTagBit(sealed);
+    tamper.attempted = true;
+
+    try {
+      await decrypt(aliceKey, tampered);
+    } catch (error) {
+      if (isAuthenticationFailure(error)) {
+        tamper.rejected = true;
+      } else {
+        tamper.error = error instanceof Error ? error.message : String(error);
+      }
+    }
+
+    tamper.originalStillDecrypts = (await decrypt(aliceKey, sealed)) === message;
+  } catch (error) {
+    tamper.error = error instanceof Error ? error.message : String(error);
+  }
+
+  return { result, tamper };
 }

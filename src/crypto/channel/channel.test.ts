@@ -4,6 +4,7 @@ import {
   deriveKey,
   encrypt,
   decrypt,
+  flipTagBit,
 } from "./channel";
 
 describe("channel (HKDF-SHA256 + AES-256-GCM)", () => {
@@ -98,5 +99,79 @@ describe("channel (HKDF-SHA256 + AES-256-GCM)", () => {
     await expect(
       deriveKey(new Uint8Array(16), "quantumshield"),
     ).rejects.toThrow();
+  });
+});
+
+describe("flipTagBit", () => {
+  const sharedSecret = new Uint8Array(32).fill(1);
+
+  function differingBits(a: Uint8Array, b: Uint8Array): number[] {
+    const positions: number[] = [];
+    for (let i = 0; i < a.length; i++) {
+      for (let bit = 0; bit < 8; bit++) {
+        if (((a[i] ^ b[i]) >> bit) & 1) positions.push(i * 8 + bit);
+      }
+    }
+    return positions;
+  }
+
+  it("returns a new object and does not change the original", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+    const ivBefore = new Uint8Array(sealed.iv);
+    const ciphertextBefore = new Uint8Array(sealed.ciphertext);
+
+    const tampered = flipTagBit(sealed);
+
+    expect(tampered).not.toBe(sealed);
+    expect(tampered.ciphertext).not.toBe(sealed.ciphertext);
+    expect(sealed.iv).toEqual(ivBefore);
+    expect(sealed.ciphertext).toEqual(ciphertextBefore);
+  });
+
+  it("flips exactly one bit, inside the last 16 bytes (the tag)", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+
+    const tampered = flipTagBit(sealed);
+    const bits = differingBits(sealed.ciphertext, tampered.ciphertext);
+
+    expect(tampered.iv).toEqual(sealed.iv);
+    expect(tampered.ciphertext).toHaveLength(sealed.ciphertext.length);
+    expect(bits).toHaveLength(1);
+    expect(bits[0]).toBeGreaterThanOrEqual((sealed.ciphertext.length - 16) * 8);
+  });
+
+  it("leaves the encrypted message bytes unchanged", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+    const messagePart = sealed.ciphertext.length - 16;
+
+    const tampered = flipTagBit(sealed);
+
+    expect(tampered.ciphertext.slice(0, messagePart)).toEqual(
+      sealed.ciphertext.slice(0, messagePart),
+    );
+  });
+
+  it("makes decrypt reject the message, while the original still opens", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+
+    await expect(decrypt(key, flipTagBit(sealed))).rejects.toThrow();
+    expect(await decrypt(key, sealed)).toBe("Secret message");
+  });
+
+  it("works for an empty message (the ciphertext is only the tag)", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "");
+
+    await expect(decrypt(key, flipTagBit(sealed))).rejects.toThrow();
+  });
+
+  it("rejects input shorter than a tag", () => {
+    expect(() =>
+      flipTagBit({ iv: new Uint8Array(12), ciphertext: new Uint8Array(8) }),
+    ).toThrow();
   });
 });

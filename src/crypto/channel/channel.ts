@@ -94,6 +94,19 @@ export async function decrypt(
   return new TextDecoder().decode(decrypted);
 }
 
+export function flipTagBit(sealed: Sealed): Sealed {
+  const tagBytes = TAG_LENGTH / 8;
+
+  if (sealed.ciphertext.length < tagBytes) {
+    throw new Error("Invalid AES-GCM ciphertext");
+  }
+
+  const ciphertext = new Uint8Array(sealed.ciphertext);
+  ciphertext[ciphertext.length - 1] ^= 1; // lowest bit of the last tag byte
+
+  return { iv: new Uint8Array(sealed.iv), ciphertext };
+}
+
 // Make a copy backed by a regular ArrayBuffer for Web Crypto.
 function toBufferSource(data: Uint8Array): ArrayBuffer {
   return new Uint8Array(data).buffer as ArrayBuffer;

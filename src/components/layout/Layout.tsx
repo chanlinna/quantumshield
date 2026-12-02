@@ -5,7 +5,7 @@ export default function Layout() {
     <div className="layout">
       <header className="layout-header">
         <span className="brand">QuantumShield</span>
-        <nav>
+        <nav aria-label="Main">
           <NavLink to="/" end>
             Experiment
           </NavLink>
@@ -16,7 +16,10 @@ export default function Layout() {
       <main className="layout-main">
         <Outlet />
       </main>
-      <footer className="layout-footer">QuantumShield</footer>
+      <footer className="layout-footer">
+        QuantumShield · Educational simulation. It shows how the methods work
+        and compare; it does not prove real-world security.
+      </footer>
     </div>
   );
 }
