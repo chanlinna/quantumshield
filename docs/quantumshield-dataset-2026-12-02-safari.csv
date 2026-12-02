@@ -1,0 +1,75 @@
+# QuantumShield benchmark dataset (issue #8)
+# date: 2026-12-02T09:07:11.977Z
+# userAgent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15
+# platform: MacIntel
+# logicalCores: 8
+# machine: MacBook Pro 2019, Intel Core i9-9880H, 16 GB, macOS 15, plugged in
+# method: 5 warm-up rounds discarded, 30 samples, each the average of 100 calls; times in microseconds per call
+# stability (key-exchange steps, limit 10%): largest spread of medians across message sizes = 1.6% (ML-KEM-512 keygen) -> stable
+# stability (HKDF, for information): largest spread = 0.0% (ML-KEM-768 hkdf)
+
+# Timings
+method,operation,message_bytes,median_us,min_us,max_us,runs,batch
+ML-KEM-512,keygen,20,630.00,620.00,720.00,30,100
+ML-KEM-512,encaps,20,820.00,810.00,850.00,30,100
+ML-KEM-512,decaps,20,1130.00,1130.00,1160.00,30,100
+ML-KEM-512,hkdf,20,90.00,80.00,180.00,30,100
+ML-KEM-512,encrypt,20,80.00,70.00,90.00,30,100
+ML-KEM-512,decrypt,20,60.00,50.00,70.00,30,100
+ML-KEM-768,keygen,20,1010.00,1000.00,1090.00,30,100
+ML-KEM-768,encaps,20,1260.00,1250.00,1350.00,30,100
+ML-KEM-768,decaps,20,1690.00,1680.00,1780.00,30,100
+ML-KEM-768,hkdf,20,90.00,80.00,100.00,30,100
+ML-KEM-768,encrypt,20,80.00,70.00,130.00,30,100
+ML-KEM-768,decrypt,20,60.00,50.00,70.00,30,100
+X25519,keygen,20,810.00,800.00,830.00,30,100
+X25519,kex,20,2500.00,2490.00,2580.00,30,100
+X25519,hkdf,20,90.00,80.00,90.00,30,100
+X25519,encrypt,20,80.00,80.00,120.00,30,100
+X25519,decrypt,20,60.00,50.00,80.00,30,100
+ML-KEM-512,keygen,200,620.00,610.00,700.00,30,100
+ML-KEM-512,encaps,200,810.00,800.00,890.00,30,100
+ML-KEM-512,decaps,200,1130.00,1120.00,1230.00,30,100
+ML-KEM-512,hkdf,200,90.00,80.00,90.00,30,100
+ML-KEM-512,encrypt,200,80.00,70.00,90.00,30,100
+ML-KEM-512,decrypt,200,60.00,50.00,70.00,30,100
+ML-KEM-768,keygen,200,1010.00,1000.00,1090.00,30,100
+ML-KEM-768,encaps,200,1260.00,1260.00,1350.00,30,100
+ML-KEM-768,decaps,200,1690.00,1680.00,1780.00,30,100
+ML-KEM-768,hkdf,200,90.00,80.00,110.00,30,100
+ML-KEM-768,encrypt,200,80.00,70.00,90.00,30,100
+ML-KEM-768,decrypt,200,60.00,50.00,110.00,30,100
+X25519,keygen,200,810.00,800.00,830.00,30,100
+X25519,kex,200,2510.00,2500.00,2550.00,30,100
+X25519,hkdf,200,90.00,80.00,90.00,30,100
+X25519,encrypt,200,80.00,70.00,90.00,30,100
+X25519,decrypt,200,60.00,50.00,60.00,30,100
+ML-KEM-512,keygen,1000,620.00,610.00,650.00,30,100
+ML-KEM-512,encaps,1000,810.00,800.00,890.00,30,100
+ML-KEM-512,decaps,1000,1120.00,1120.00,1210.00,30,100
+ML-KEM-512,hkdf,1000,90.00,80.00,90.00,30,100
+ML-KEM-512,encrypt,1000,90.00,80.00,130.00,30,100
+ML-KEM-512,decrypt,1000,60.00,50.00,70.00,30,100
+ML-KEM-768,keygen,1000,1010.00,1000.00,1100.00,30,100
+ML-KEM-768,encaps,1000,1260.00,1250.00,1350.00,30,100
+ML-KEM-768,decaps,1000,1690.00,1680.00,1780.00,30,100
+ML-KEM-768,hkdf,1000,90.00,80.00,100.00,30,100
+ML-KEM-768,encrypt,1000,90.00,80.00,100.00,30,100
+ML-KEM-768,decrypt,1000,60.00,50.00,100.00,30,100
+X25519,keygen,1000,810.00,800.00,830.00,30,100
+X25519,kex,1000,2510.00,2490.00,2550.00,30,100
+X25519,hkdf,1000,90.00,80.00,100.00,30,100
+X25519,encrypt,1000,90.00,80.00,100.00,30,100
+X25519,decrypt,1000,60.00,50.00,110.00,30,100
+
+# Bytes sent over the network (one real exchange per method and message size)
+method,message_bytes,public_key_bytes,ciphertext_bytes,sealed_message_bytes,total_bytes,matches_standard
+ML-KEM-512,20,800,768,48,1616,true
+ML-KEM-768,20,1184,1088,48,2320,true
+X25519,20,64,0,48,112,true
+ML-KEM-512,200,800,768,228,1796,true
+ML-KEM-768,200,1184,1088,228,2500,true
+X25519,200,64,0,228,292,true
+ML-KEM-512,1000,800,768,1028,2596,true
+ML-KEM-768,1000,1184,1088,1028,3300,true
+X25519,1000,64,0,1028,1092,true

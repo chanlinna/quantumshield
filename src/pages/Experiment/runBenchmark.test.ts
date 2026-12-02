@@ -24,7 +24,9 @@ function fakeResult(method: MethodResult["method"], timings: Record<string, unkn
 }
 
 describe("runBenchmark", () => {
-  it("reports 'waiting' while Role 1's runner is still the TODO placeholder", async () => {
+  it("reports 'waiting' when the runner is still the TODO placeholder", async () => {
+    // runExperiments is implemented now (Role 1, #8); simulate the old placeholder.
+    vi.mocked(runExperiments).mockRejectedValue(new Error("TODO"));
     expect(await runBenchmark()).toEqual({ status: "waiting" });
   });
 
