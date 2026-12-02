@@ -268,3 +268,145 @@ body {
 .tests .btn {
   margin: 0.25rem 0 0.75rem;
 }
+/* ---------- Comparison, benchmark and workflow ---------- */
+
+.one-line {
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.table-caption {
+  caption-side: top;
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding-bottom: 0.5rem;
+}
+
+.sub {
+  display: block;
+  color: #7a8291;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.total-row th,
+.total-row td {
+  font-weight: 700;
+  border-top: 2px solid var(--border);
+}
+
+.notice {
+  background: #eaf0ff;
+  border: 1px solid #bfd0f7;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.chart-card {
+  margin: 0;
+}
+
+.chart-box {
+  height: 240px;
+  margin-top: 0.5rem;
+}
+
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 200px;
+}
+
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: #f1f2f4;
+  border-radius: 10px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.seg {
+  min-height: 40px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.seg[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(18, 22, 28, 0.12);
+}
+
+.seg:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  counter-reset: step;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.step p {
+  margin: 0 0 0.25rem;
+}
+
+.who {
+  align-self: start;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.2rem 0.4rem;
+  border-radius: 999px;
+}
+
+.who-bob {
+  background: #dce6ff;
+  color: #163a9c;
+}
+
+.who-alice {
+  background: #ede4ff;
+  color: #5b21b6;
+}
+
+.who-both {
+  background: #eef0f3;
+  color: var(--muted);
+}
+
+.wire {
+  font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
