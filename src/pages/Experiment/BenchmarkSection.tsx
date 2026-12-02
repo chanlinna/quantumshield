@@ -12,11 +12,14 @@ const { runs, batch, warmup } = DEFAULT_SETTINGS;
 export default function BenchmarkSection({
   state,
   onRun,
+  lastSentBytes = null,
 }: {
   state: BenchmarkState;
   onRun: () => void;
+  lastSentBytes?: number | null;
 }) {
   const running = state.status === "running";
+  const stale = state.status === "done" && lastSentBytes !== null && state.messageBytes !== lastSentBytes;
 
   return (
     <div className="card benchmark">
@@ -30,7 +33,13 @@ export default function BenchmarkSection({
         {running ? "Measuring…" : "Run benchmark"}
       </button>
 
-      {state.status === "idle" && <p className="hint">Not run yet.</p>}
+      {state.status === "idle" && (
+        <p className="hint">
+          Not run yet.
+          {lastSentBytes !== null &&
+            ` It will time a ${lastSentBytes}-byte test message, the size of your last Send.`}
+        </p>
+      )}
 
       {state.status === "running" && (
         <div role="status" aria-live="polite">
@@ -61,6 +70,13 @@ export default function BenchmarkSection({
 
       {state.status === "done" && (
         <>
+          {stale && (
+            <div className="notice" role="status">
+              These timings were measured with a {state.messageBytes}-byte message, but your last
+              Send was {lastSentBytes} bytes, so the comparison shows “Not measured yet”. Run the
+              benchmark again to time this message size.
+            </div>
+          )}
           <p className="hint">
             Measured with a {state.messageBytes}-byte test message. Total is one full exchange, from
             the medians: ML-KEM counts key generation, encapsulation and decapsulation once; X25519

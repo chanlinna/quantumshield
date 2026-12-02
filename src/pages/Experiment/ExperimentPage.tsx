@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   runCorrectnessExperiment,
   type CorrectnessProgress,
@@ -13,6 +13,7 @@ import ComparisonSection from "./ComparisonSection";
 import CorrectnessTable from "./CorrectnessTable";
 import DataBreakdown from "./DataBreakdown";
 import ExchangeSteps from "./ExchangeSteps";
+import { byteLength, timingsForLastSend, type LastSend } from "./lastSend";
 import MethodCard from "./MethodCard";
 import { runAll, type MethodState } from "./runAll";
 import { runBenchmark, withTimings, type BenchmarkTimings } from "./runBenchmark";
@@ -33,7 +34,7 @@ function idleMethods(): Record<MethodName, MethodState> {
 }
 
 export default function ExperimentPage() {
-  const { results, setResults } = useRun();
+  const { setResults } = useRun();
 
   const [message, setMessage] = useState("Hello Alice!");
   const [methods, setMethods] = useState<Record<MethodName, MethodState>>(idleMethods);
@@ -46,9 +47,11 @@ export default function ExperimentPage() {
 
   const [benchmark, setBenchmark] = useState<BenchmarkState>({ status: "idle" });
   const [animationDone, setAnimationDone] = useState(false);
-  const byMethod: BenchmarkTimings = benchmark.status === "done" ? benchmark.byMethod : {};
+  const [lastSent, setLastSent] = useState<LastSend | null>(null);
+  const lastSentRef = useRef<LastSend | null>(null);
+  const byMethod: BenchmarkTimings = timingsForLastSend(benchmark, lastSent?.bytes ?? null);
 
-  const messageBytes = new TextEncoder().encode(message).length;
+  const messageBytes = byteLength(message);
   const sending = METHODS.some((method) => methods[method].status === "running");
   const testing = tests.status === "running";
 
@@ -57,18 +60,27 @@ export default function ExperimentPage() {
     const successful = await runAll(sentMessage, (method, state) =>
       setMethods((previous) => ({ ...previous, [method]: state })),
     );
-    if (successful.length > 0) setResults(successful.map((r) => withTimings(r, byMethod)));
+    if (successful.length > 0) {
+      const sent: LastSend = { bytes: byteLength(sentMessage), results: successful };
+      lastSentRef.current = sent;
+      setLastSent(sent);
+      const timings = timingsForLastSend(benchmark, sent.bytes);
+      setResults(successful.map((r) => withTimings(r, timings)));
+    }
   }
 
   async function handleRunBenchmark() {
+    const sent = lastSentRef.current;
+    if (!sent) return;
     setBenchmark({ status: "running", progress: null });
     const outcome = await runBenchmark({
-      messageBytes,
+      messageBytes: sent.bytes,
       onProgress: (progress) => setBenchmark({ status: "running", progress }),
     });
     setBenchmark(outcome);
-    if (outcome.status === "done" && results) {
-      setResults(results.map((r) => withTimings(r, outcome.byMethod)));
+    const latest = lastSentRef.current;
+    if (outcome.status === "done" && latest && latest.bytes === outcome.messageBytes) {
+      setResults(latest.results.map((r) => withTimings(r, outcome.byMethod)));
     }
   }
 
@@ -95,8 +107,7 @@ export default function ExperimentPage() {
     return result ? [withTimings(result, byMethod)] : [];
   });
   const failedMethods = METHODS.filter((method) => methods[method].status === "error");
-  // Results appear once the animation is finished or skipped. If every method failed there is no
-  // animation, so the results (with the errors) show straight away.
+
   const showResults = animationDone || (sendResults.length === 0 && failedMethods.length > 0);
 
   const { progress } = tests;
@@ -153,7 +164,11 @@ export default function ExperimentPage() {
           </div>
 
           <ComparisonSection results={sendResults} failed={failedMethods} byMethod={byMethod} />
-          <BenchmarkSection state={benchmark} onRun={handleRunBenchmark} />
+          <BenchmarkSection
+            state={benchmark}
+            onRun={handleRunBenchmark}
+            lastSentBytes={lastSent?.bytes ?? null}
+          />
           <DatasetSection />
           <DataBreakdown results={sendResults} />
 

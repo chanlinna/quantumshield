@@ -55,6 +55,15 @@ describe("runBenchmark", () => {
     expect(outcome).toMatchObject({ status: "done", messageBytes: 42 });
   });
 
+  it("passes a 0-byte size through (an empty Send), not the default", async () => {
+    vi.mocked(runExperiments).mockResolvedValue([fakeResult("X25519", { kex: t(5) }, 9)]);
+
+    const outcome = await runBenchmark({ messageBytes: 0 });
+
+    expect(runExperiments).toHaveBeenCalledWith({ messageBytes: 0, onProgress: undefined });
+    expect(outcome).toMatchObject({ status: "done", messageBytes: 0 });
+  });
+
   it("uses the runner's default message size when none is given", async () => {
     vi.mocked(runExperiments).mockResolvedValue([fakeResult("X25519", { kex: t(5) }, 9)]);
 
