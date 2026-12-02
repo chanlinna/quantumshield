@@ -29,11 +29,13 @@ function plain(value: number): string {
 export default function BarChartCard({
   title,
   note,
+  unit,
   data,
   format,
 }: {
   title: string;
   note: string;
+  unit: string;
   data: BarDatum[];
   format: (value: number) => string;
 }) {
@@ -45,7 +47,7 @@ export default function BarChartCard({
       </figcaption>
       <div className="chart-box">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 24, right: 8, bottom: 0, left: 8 }}>
+          <BarChart data={data} margin={{ top: 24, right: 8, bottom: 0, left: 12 }}>
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis
               dataKey="name"
@@ -58,9 +60,10 @@ export default function BarChartCard({
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={48}
+              width={56}
               tick={{ fill: MUTED, fontSize: 12 }}
               tickFormatter={(value: number) => plain(value)}
+              label={{ value: unit, angle: -90, position: "insideLeft", fill: MUTED, fontSize: 12, style: { textAnchor: "middle" } }}
             />
             <Tooltip
               cursor={{ fill: "rgba(31, 79, 209, 0.06)" }}
