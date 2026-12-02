@@ -1,5 +1,6 @@
 
 import { describe, expect, it } from "vitest";
+import { EXPECTED_SIZES } from "../../shared/constants";
 import {
   x25519Keygen,
   x25519SharedSecret,
@@ -11,6 +12,16 @@ describe("X25519", () => {
 
     expect(alice.publicKey).toHaveLength(32);
     expect(alice.secretKey).toHaveLength(32);
+  });
+
+  it("key and shared-secret sizes match EXPECTED_SIZES for X25519", () => {
+    const expected = EXPECTED_SIZES["X25519"];
+    const alice = x25519Keygen();
+    const bob = x25519Keygen();
+
+    expect(alice.publicKey).toHaveLength(expected.pk);
+    expect(alice.secretKey).toHaveLength(expected.sk);
+    expect(x25519SharedSecret(alice.secretKey, bob.publicKey)).toHaveLength(expected.ss);
   });
 
   it("generates a fresh key pair each time", () => {

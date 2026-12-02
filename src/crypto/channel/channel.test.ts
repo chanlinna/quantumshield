@@ -6,6 +6,25 @@ import {
   decrypt,
   flipTagBit,
 } from "./channel";
+import { METHODS } from "../../shared/constants";
+import type { MethodName } from "../../shared/types";
+import { mlkemDecapsulate, mlkemEncapsulate, mlkemKeygen } from "../mlkem/mlkem";
+import { x25519Keygen, x25519SharedSecret } from "../x25519/x25519";
+
+// Alice's and Bob's shared secrets for one method, made with the real key exchange code.
+function sharedSecrets(method: MethodName): { alice: Uint8Array; bob: Uint8Array } {
+  if (method === "X25519") {
+    const alice = x25519Keygen();
+    const bob = x25519Keygen();
+    return {
+      alice: x25519SharedSecret(alice.secretKey, bob.publicKey),
+      bob: x25519SharedSecret(bob.secretKey, alice.publicKey),
+    };
+  }
+  const alice = mlkemKeygen(method);
+  const { cipherText, sharedSecret } = mlkemEncapsulate(method, alice.publicKey);
+  return { alice: mlkemDecapsulate(method, cipherText, alice.secretKey), bob: sharedSecret };
+}
 
 describe("channel (HKDF-SHA256 + AES-256-GCM)", () => {
   const sharedSecret = new Uint8Array(32).fill(1);
@@ -99,6 +118,62 @@ describe("channel (HKDF-SHA256 + AES-256-GCM)", () => {
     await expect(
       deriveKey(new Uint8Array(16), "quantumshield"),
     ).rejects.toThrow();
+  });
+
+  it("derives different keys from the same secret with a different info", async () => {
+    const keyA = await deriveKey(sharedSecret, "quantumshield-a");
+    const keyB = await deriveKey(sharedSecret, "quantumshield-b");
+    const sameAsA = await deriveKey(sharedSecret, "quantumshield-a");
+
+    const sealed = await encrypt(keyA, "Secret message");
+
+    await expect(decrypt(keyB, sealed)).rejects.toThrow();
+    expect(await decrypt(sameAsA, sealed)).toBe("Secret message");
+  });
+
+  it.each([
+    { name: "0 bytes", message: "" },
+    { name: "1 byte", message: "a" },
+    { name: "15 bytes", message: "a".repeat(15) },
+    { name: "16 bytes", message: "a".repeat(16) },
+    { name: "100 bytes", message: "a".repeat(100) },
+    { name: "5000 bytes", message: "a".repeat(5000) },
+    { name: "Unicode", message: "Hello សួស្តី 👋" },
+  ])("ciphertext is plaintext length + 16 bytes ($name)", async ({ message }) => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const plaintextBytes = new TextEncoder().encode(message).length;
+
+    const sealed = await encrypt(key, message);
+
+    expect(sealed.ciphertext).toHaveLength(plaintextBytes + 16);
+  });
+
+  it("rejects a ciphertext shorter than the 16-byte tag with a clear error", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+
+    const truncated = { iv: sealed.iv, ciphertext: sealed.ciphertext.slice(0, 10) };
+
+    await expect(decrypt(key, truncated)).rejects.toThrow("Invalid AES-GCM ciphertext");
+  });
+
+  it("rejects a ciphertext with its last byte cut off", async () => {
+    const key = await deriveKey(sharedSecret, "quantumshield");
+    const sealed = await encrypt(key, "Secret message");
+
+    const truncated = { iv: sealed.iv, ciphertext: sealed.ciphertext.slice(0, -1) };
+
+    await expect(decrypt(key, truncated)).rejects.toThrow();
+  });
+
+  it.each(METHODS)("works with real %s shared secrets (Bob encrypts, Alice decrypts)", async (method) => {
+    const secrets = sharedSecrets(method);
+    const bobKey = await deriveKey(secrets.bob, "QuantumShield");
+    const aliceKey = await deriveKey(secrets.alice, "QuantumShield");
+
+    const sealed = await encrypt(bobKey, "Hello Alice!");
+
+    expect(await decrypt(aliceKey, sealed)).toBe("Hello Alice!");
   });
 });
 
