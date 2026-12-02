@@ -1,0 +1,46 @@
+.gl h2 {
+  margin-top: 0;
+}
+
+.gl-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .gl-list {
+    grid-template-columns: 1fr;
+  }
+}
+.gl-term {
+  background: #f7f8fa;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  scroll-margin-top: 1rem;
+}
+.gl-term:target {
+  background: #fff6d6;
+  box-shadow: 0 0 0 2px #e0b400;
+}
+.gl-term dt {
+  font-weight: 600;
+}
+.gl-term dd {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.gl-termlink {
+  color: var(--blue);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.gl-termlink:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 3px;
+}

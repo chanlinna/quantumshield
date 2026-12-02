@@ -1,11 +1,6 @@
-import { Fragment, type ReactNode } from "react";
-import {
-  MLKEM_GLOSSARY,
-  mlkemSteps,
-  type Column,
-  type Part,
-  type StepRow,
-} from "./mlkemStepsData";
+import { Fragment } from "react";
+import TermLink from "../Glossary/TermLink";
+import { mlkemSteps, type Column, type Part, type StepRow } from "./mlkemStepsData";
 import "./MlkemSteps.css";
 
 const COLUMNS: { key: Column; label: string }[] = [
@@ -40,7 +35,7 @@ export default function MlkemSteps() {
 
       <details className="mk-more">
         <summary>
-          <span className="mk-more-closed">Read more: in plain words · {MLKEM_GLOSSARY.length} terms explained</span>
+          <span className="mk-more-closed">Read more: in plain words</span>
           <span className="mk-more-open">Show less</span>
         </summary>
         <div className="mk-more-body">
@@ -57,16 +52,6 @@ export default function MlkemSteps() {
             to be hard even for a quantum computer. That is the difference from X25519, whose maths a large quantum
             computer could break.
           </p>
-
-          <h3 id="mlkem-glossary">ML-KEM terms</h3>
-          <dl className="mk-glossary">
-            {MLKEM_GLOSSARY.map((g) => (
-              <div key={g.id} id={g.id} className="mk-term">
-                <dt>{g.term}</dt>
-                <dd>{g.definition}</dd>
-              </div>
-            ))}
-          </dl>
         </div>
       </details>
     </section>
@@ -117,34 +102,5 @@ function Text({ parts }: { parts: Part[] }) {
         <Fragment key={i}>{typeof p === "string" ? p : <TermLink term={p.term}>{p.text}</TermLink>}</Fragment>
       ))}
     </>
-  );
-}
-
-/**
- * A glossary entry may sit inside a closed "ML-KEM terms" panel. Open every panel around it
- * first, then jump to it, so the link never lands on hidden text.
- */
-function openAndJump(id: string): void {
-  const target = document.getElementById(id);
-  if (!target) return;
-  for (let el = target.parentElement; el; el = el.parentElement) {
-    if (el instanceof HTMLDetailsElement) el.open = true;
-  }
-  if (window.location.hash === `#${id}`) target.scrollIntoView({ block: "center" });
-  else window.location.hash = id;
-}
-
-function TermLink({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <a
-      className="mk-termlink"
-      href={`#${term}`}
-      onClick={(e) => {
-        e.preventDefault();
-        openAndJump(term);
-      }}
-    >
-      {children}
-    </a>
   );
 }

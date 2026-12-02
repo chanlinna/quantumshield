@@ -1,49 +1,5 @@
 import { EXPECTED_SIZES } from "../../../shared/constants";
-
-/* ───────────── Glossary terms used by the "ML-KEM in 5 steps" section ───────────── */
-
-export const MLKEM_GLOSSARY = [
-  {
-    id: "g-kem",
-    term: "KEM (key encapsulation mechanism)",
-    definition: "A way to share a secret: one side locks a random secret with the other side's public key.",
-  },
-  {
-    id: "g-keys",
-    term: "Key pair (public and private key)",
-    definition:
-      "Two matching keys. The public key is like an open padlock anyone may use; the private key is the only key that opens it and is never sent.",
-  },
-  {
-    id: "g-secret",
-    term: "Shared secret",
-    definition:
-      "A random 32-byte value that Alice and Bob both end up with. It never crosses the network. It is turned into the AES key that encrypts the message.",
-  },
-  {
-    id: "g-encaps",
-    term: "Encapsulation",
-    definition: "Bob's step: create a random secret and lock it with Alice's public key.",
-  },
-  {
-    id: "g-ciphertext",
-    term: "Ciphertext (locked secret)",
-    definition: "The secret after Bob has locked it. Anyone can copy it, but only Alice's private key can unlock it.",
-  },
-  {
-    id: "g-decaps",
-    term: "Decapsulation",
-    definition: "Alice's step: unlock the ciphertext with her private key to get the same secret Bob has.",
-  },
-  {
-    id: "g-mlwe",
-    term: "Module-LWE (lattice problem)",
-    definition:
-      "The maths problem ML-KEM's security rests on. Recovering the secret from what Eve sees means solving it, which is believed to be hard even for quantum computers.",
-  },
-] as const;
-
-export type GlossaryId = (typeof MLKEM_GLOSSARY)[number]["id"];
+import type { GlossaryId } from "../Glossary/glossaryData";
 
 /* ───────────── The 5 steps ───────────── */
 
