@@ -1,0 +1,39 @@
+import { useEffect, useRef } from "react";
+import type { MethodResult } from "../../shared/types";
+import ExchangeSteps from "./ExchangeSteps";
+
+/**
+ * The "Visualise exchange" window. It only opens and closes a <dialog>; the animation inside is the
+ * existing ExchangeSteps / LiveExchange, used unchanged.
+ */
+export default function VisualiseDialog({
+  open,
+  onClose,
+  results,
+}: {
+  open: boolean;
+  onClose: () => void;
+  results: MethodResult[];
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog ref={dialogRef} className="visualise-dialog" aria-label="Visualise exchange" onClose={onClose}>
+      {/* LiveExchange draws its own "Visualise exchange" heading, so this bar only holds Close. */}
+      <div className="visualise-head">
+        <button type="button" className="btn" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {/* Mounted only while open, so the animation starts from the beginning each time. */}
+      <div className="visualise-body">{open && <ExchangeSteps results={results} />}</div>
+    </dialog>
+  );
+}

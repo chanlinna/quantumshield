@@ -27,21 +27,30 @@ describe("ExperimentPage (first render)", () => {
     </RunProvider>,
   );
 
-  it("shows the Bob to Alice message box with a byte count", () => {
+  it("shows the Bob to Alice message box with the default message", () => {
     expect(html).toContain("Message from Bob to Alice");
-    expect(html).toContain("12 bytes"); // "Hello Alice!"
+    expect(html).toMatch(/<input[^>]*id="message"[^>]*value="Hello Alice!"/);
   });
 
-  it("shows the 'What you'll get' empty state before the first Send", () => {
-    expect(html).toContain("What you&#x27;ll get");
-    expect(html).toContain("A one-line answer");
-    expect(html).toContain("A comparison table and charts");
-    expect(html).toContain("Step-by-step details");
+  it("shows the empty state before the first run", () => {
+    expect(html).toContain("to see the result.");
+    expect(html).toContain("<b>Run all tests</b>");
   });
 
-  it("enables Send", () => {
-    expect(html).toMatch(/<button[^>]*class="btn btn-primary"[^>]*>Send<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Send<\/button>/);
+  it("enables Run all tests", () => {
+    expect(html).toMatch(/<button[^>]*class="btn btn-primary"[^>]*>Run all tests<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Run all tests<\/button>/);
+  });
+
+  it("shows the Eve picker with Off selected and the five tests", () => {
+    expect(html).toContain("Eve on the network");
+    for (const mode of ["Off", "Eavesdropping", "Tampering", "Man-in-the-middle", "Replay"]) {
+      expect(html).toContain(`<span>${mode}</span>`);
+    }
+    expect(html).toMatch(/<input type="radio" name="eve" checked="" value="off"/);
+    for (const test of ["Correctness", "Performance", "Overhead", "Security", "Limitations"]) {
+      expect(html).toContain(test);
+    }
   });
 });
 
