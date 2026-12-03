@@ -1,0 +1,112 @@
+.eavesdropping {
+    max-width: 1100px;
+    margin: 0 auto;
+}
+
+.ev-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    margin: 1rem 0;
+}
+
+.ev-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.ev-verdict {
+    border-left: 6px solid var(--ok);
+}
+
+.ev-verdict.is-unsafe {
+    border-left-color: var(--fail);
+}
+
+.ev-verdict h3 {
+    margin: 0 0 0.5rem;
+}
+
+.ev-hex {
+    font-size: 0.8rem;
+}
+
+.ev-steps {
+    margin: 0.25rem 0 0;
+    padding-left: 1.1rem;
+    font-size: 0.85rem;
+}
+
+.ev-steps .actor-Eve {
+    color: var(--eve);
+    font-weight: 600;
+}
+
+.ev-attacks td {
+    white-space: normal;
+    vertical-align: top;
+}
+
+.ev-recovered {
+    padding: 0.25rem 0.5rem;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.ev-check {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 48px;
+    padding: 0 0.9rem;
+    margin: 0.5rem 0 1rem;
+    border-radius: 10px;
+    background: #f3f4f7;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ev-check input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+}
+
+.ev-mitm-steps {
+    margin: 0 0 1rem;
+    padding-left: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ev-mitm-steps li {
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    background: #f5f8ff;
+}
+
+.ev-mitm-steps li.is-eve {
+    background: #fff4eb;
+}
+
+.ev-banner {
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+}
+
+.ev-banner p {
+    margin: 0.25rem 0 0;
+}
+
+.ev-banner.is-bad {
+    background: #fdecec;
+    color: #7a1212;
+}
+
+.ev-banner.is-good {
+    background: #e8f6ee;
+    color: #14532d;
+}
