@@ -110,3 +110,26 @@
     background: #e8f6ee;
     color: #14532d;
 }
+
+.ev-anchor {
+    scroll-margin-top: 1rem;
+}
+
+.ev-watch {
+    min-height: 36px;
+    padding: 0 0.7rem;
+    white-space: nowrap;
+}
+
+.ev-verdict {
+    margin-top: 1rem;
+}
+
+.eavesdropping .at {
+    margin-top: 1rem;
+}
+
+.eavesdropping .segmented+.at,
+.eavesdropping .ev-check+.at {
+    margin-top: 0.75rem;
+}

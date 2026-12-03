@@ -1,7 +1,14 @@
-import { capturedBytes, eveCapture, verdictDetail } from "../../attacker";
-import type { MethodResult } from "../../shared/types";
+import { METHODS } from "../../shared/constants";
+import type { AttackOutcome } from "../../attacker";
+import { capturedBytes, eveCapture } from "../../attacker";
+import type { MethodName, MethodResult } from "../../shared/types";
 
-export default function SummaryTable({ results }: { results: MethodResult[] }) {
+type Props = {
+    results: MethodResult[];
+    passive: Record<MethodName, AttackOutcome[]>;
+};
+
+export default function SummaryTable({ results, passive }: Props) {
     return (
         <div className="card">
             <div className="table-wrap">
@@ -16,18 +23,20 @@ export default function SummaryTable({ results }: { results: MethodResult[] }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {results.map((r) => (
-                            <tr key={r.method}>
-                                <th scope="row">{r.method}</th>
-                                <td>{capturedBytes(eveCapture(r))} B</td>
-                                <td>
-                                    <Readable readable={!verdictDetail(r.method, "classical").safe} />
-                                </td>
-                                <td>
-                                    <Readable readable={!verdictDetail(r.method, "quantum").safe} />
-                                </td>
-                            </tr>
-                        ))}
+                        {results
+                            .filter((r) => METHODS.includes(r.method))
+                            .map((r) => (
+                                <tr key={r.method}>
+                                    <th scope="row">{r.method}</th>
+                                    <td>{capturedBytes(eveCapture(r))} B</td>
+                                    <td>
+                                        <Readable readable={passive[r.method][0].attackSucceeded} />
+                                    </td>
+                                    <td>
+                                        <Readable readable={passive[r.method][1].attackSucceeded} />
+                                    </td>
+                                </tr>
+                            ))}
                     </tbody>
                 </table>
             </div>
@@ -36,9 +45,5 @@ export default function SummaryTable({ results }: { results: MethodResult[] }) {
 }
 
 function Readable({ readable }: { readable: boolean }) {
-    return (
-        <span className={readable ? "badge badge-fail" : "badge badge-ok"}>
-            {readable ? "✗ Yes" : "✓ No"}
-        </span>
-    );
+    return <span className={readable ? "badge badge-fail" : "badge badge-ok"}>{readable ? "✗ Yes" : "✓ No"}</span>;
 }
