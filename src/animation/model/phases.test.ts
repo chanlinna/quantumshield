@@ -91,18 +91,13 @@ describe("X25519 lane", () => {
   });
 });
 
-describe("Eve listens", () => {
-  it("copies every packet: the running total ends at the whole run's bytes", () => {
-    (["ML-KEM-512", "ML-KEM-768", "X25519"] as const).forEach((m) => {
-      const r = makeFakeResult(m, MSG);
-      expect(sceneFor(r, LAST_STEP, MSG).eveCopied).toBe(r.totalBytes);
-      expect(sceneFor(r, 0, MSG).eveCopied).toBe(0);
+describe("no attack", () => {
+  it("draws no Eve and copies nothing", () => {
+    all(makeFakeResult("ML-KEM-768", MSG)).forEach((x) => {
+      expect(x.eve).toBe(false);
+      expect(x.eveCopied).toBe(0);
+      x.packets.forEach((p) => expect(p.fx).toBe("plain"));
     });
-  });
-
-  it("can't open ML-KEM; X25519 is kept for a future quantum computer", () => {
-    expect(sceneFor(makeFakeResult("ML-KEM-512", MSG), LAST_STEP, MSG).eveBubble?.ok).toBe(true);
-    expect(sceneFor(makeFakeResult("X25519", MSG), LAST_STEP, MSG).eveBubble?.ok).toBe(false);
   });
 });
 

@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { MethodName, MethodResult } from "../shared/types";
+import type { AttackOutcome } from "../attacker/types";
+import { useAsync } from "../attacker/useAsync";
 import { AliceAvatar, BobAvatar, EveAvatar } from "../components/avatars/Avatars";
 import {
   ITEMS,
@@ -16,20 +18,33 @@ import {
   type Packet,
   type Token,
 } from "./model/phases";
+import { addEve, attackEvidence, attackLabel, runAttack, type Attack } from "./model/attacks";
 import { STEP_MS, initialLive, liveReducer } from "./model/liveReducer";
 import "./VisualExchange.css";
 
+export type { Attack, TamperTarget } from "./model/attacks";
+
 type Props = {
+  /** The last run's results (runExchange), one per method. */
   results: MethodResult[];
   message: string;
-  /** true after "Show results" on step 6 or Skip; false again on Replay. */
-  onFinishedChange?: (finished: boolean) => void;
+  /** Eve's attack from the input screen. Leave it out for no attack. */
+  attack?: Attack;
+  /**
+   * The attack's real outcome per method, when the page has already run it. Without it, the
+   * visual runs the attack itself.
+   */
+  outcomes?: Outcomes;
 };
 
 type Show = (method: MethodName, item: ItemKey) => void;
+export type Outcomes = Partial<Record<MethodName, AttackOutcome>>;
 
-/** The 6-step exchange: one post-quantum lane and one X25519 lane. Logic lives in model/. */
-export default function LiveExchange({ results, message, onFinishedChange }: Props) {
+/**
+ * The 6-step exchange: one post-quantum lane and one X25519 lane. It starts on step 1, paused,
+ * each time it mounts. Logic lives in model/.
+ */
+export default function VisualiseExchange({ results, message, attack, outcomes }: Props) {
   const [s, dispatch] = useReducer(liveReducer, initialLive);
   const kems = results.filter((r) => isKem(r.method));
   const classic = results.find((r) => !isKem(r.method));
@@ -44,20 +59,18 @@ export default function LiveExchange({ results, message, onFinishedChange }: Pro
     return () => clearTimeout(t);
   }, [s.playing, s.step]);
 
-  useEffect(() => {
-    onFinishedChange?.(s.finished);
-  }, [s.finished, onFinishedChange]);
-
-  if (s.finished) {
-    return (
-      <section className="vx vx-finished" aria-label="Visualise exchange">
-        <p>Exchange finished.</p>
-        <button type="button" className="btn" onClick={() => dispatch({ type: "go", step: 0 })}>
-          ↺ Watch again
-        </button>
-      </section>
-    );
-  }
+  // Runs Eve's attack for real (src/attacker) only if the page didn't pass its outcomes.
+  const needsRun = !outcomes && attack !== undefined && attack.kind !== "eavesdropping";
+  const runs = useAsync<Outcomes>(
+    async () => {
+      if (!needsRun) return {};
+      const pairs = await Promise.all(results.map(async (r) => [r.method, await runAttack(r.method, attack, message)] as const));
+      return Object.fromEntries(pairs);
+    },
+    [needsRun ? 1 : 0, JSON.stringify(attack), message, results.map((r) => r.method).join()],
+  );
+  const outcomeFor = (m: MethodName) => (outcomes ?? runs.data ?? {})[m];
+  const waiting = needsRun && runs.data === null;
 
   const shown = [kems.find((r) => r.method === pqName) ?? kems[0], classic].filter((r) => r !== undefined);
   const show: Show = (method, item) => {
@@ -67,9 +80,9 @@ export default function LiveExchange({ results, message, onFinishedChange }: Pro
   const rawResult = raw && results.find((r) => r.method === raw.method);
 
   return (
-    <section className="vx" aria-label="Visualise exchange">
+    <section className="vx" aria-labelledby="vx-title">
       <div className="vx-head">
-        <h2>Visualise exchange</h2>
+        <h2 id="vx-title">Visualise exchange</h2>
         {kems.length > 1 && (
           <span className="vx-pick" role="group" aria-label="Post-quantum method">
             {kems.map((r) => (
@@ -79,7 +92,7 @@ export default function LiveExchange({ results, message, onFinishedChange }: Pro
             ))}
           </span>
         )}
-        <span className="vx-eve-tag">Eve is listening</span>
+        <span className={`vx-attack${attack ? " is-on" : ""}`}>{attack ? `Attack: ${attackLabel(attack)}` : "No attack"}</span>
       </div>
 
       <ol className="vx-steps" aria-label="Steps">
@@ -95,26 +108,42 @@ export default function LiveExchange({ results, message, onFinishedChange }: Pro
         ))}
       </ol>
 
-      {shown.map((r) => (
-        <Lane key={`${r.method}-${s.step}`} result={r} step={s.step} message={message} onShow={show} />
-      ))}
+      {runs.error && <p className="vx-error">Eve's attack could not run: {runs.error}</p>}
+      {waiting && !runs.error && <p className="vx-waiting">Running Eve's attack…</p>}
+      {!waiting &&
+        shown.map((r) => (
+          <Lane
+            key={`${r.method}-${s.step}`}
+            result={r}
+            step={s.step}
+            message={message}
+            attack={attack}
+            outcome={outcomeFor(r.method)}
+            onShow={show}
+          />
+        ))}
 
       {raw && rawResult && (
-        <RawPanel key={`${raw.method}-${raw.item}`} result={rawResult} item={raw.item} message={message} onClose={() => setRaw(null)} />
+        <RawPanel
+          key={`${raw.method}-${raw.item}`}
+          result={rawResult}
+          item={raw.item}
+          message={message}
+          attack={attack}
+          outcome={outcomeFor(raw.method)}
+          onClose={() => setRaw(null)}
+        />
       )}
 
       <div className="vx-controls">
         <button type="button" className="btn" onClick={() => dispatch({ type: "back" })} disabled={s.step === 0}>
           Back
         </button>
-        <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: "togglePlay" })}>
+        <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: "togglePlay" })} disabled={waiting}>
           {s.playing ? "Pause" : s.step === LAST_STEP ? "Replay" : "Play"}
         </button>
-        <button type="button" className="btn" onClick={() => dispatch({ type: "next" })}>
-          {s.step < LAST_STEP ? "Next" : "Show results"}
-        </button>
-        <button type="button" className="vx-link" onClick={() => dispatch({ type: "skip" })}>
-          Skip to results →
+        <button type="button" className="btn" onClick={() => dispatch({ type: "next" })} disabled={s.step === LAST_STEP}>
+          Next
         </button>
         <span className="vx-legend">
           {(["priv", "pub", "lock", "sec", "mail"] as const).map((k) => (
@@ -129,10 +158,22 @@ export default function LiveExchange({ results, message, onFinishedChange }: Pro
 
 /* ───────────── One method's lane ───────────── */
 
-function Lane({ result: r, step, message, onShow }: { result: MethodResult; step: number; message: string; onShow: Show }) {
-  const sc = sceneFor(r, step, message);
+type LaneProps = {
+  result: MethodResult;
+  step: number;
+  message: string;
+  attack?: Attack;
+  outcome?: AttackOutcome;
+  onShow: Show;
+};
+
+function Lane({ result: r, step, message, attack, outcome, onShow }: LaneProps) {
+  const sc = sceneFor(r, step, message, attack && addEve(r, attack, outcome, message));
   const show = (item: ItemKey) => onShow(r.method, item);
-  const y = (i: number) => (sc.packets.length > 1 ? (i ? 92 : 48) : 70);
+  const flying = sc.packets.filter((p) => p.fx !== "replay");
+  const y = (i: number) => (flying.length > 1 ? (i ? 92 : 48) : 70);
+  const caught = sc.packets.some((p) => p.fx === "mitm");
+  const delay = (d: number): CSSProperties => ({ "--d": `${d}s` }) as CSSProperties;
   return (
     <div className="vx-lane">
       <h3>
@@ -144,9 +185,9 @@ function Lane({ result: r, step, message, onShow }: { result: MethodResult; step
           <TokenView key={i} token={t} onShow={show} />
         ))}
       </p>
-      <p className="vx-eve-note">{sc.eveNote || " "}</p>
+      {sc.eve && <p className="vx-eve-note">{sc.eveNote || " "}</p>}
 
-      <div className="vx-scene">
+      <div className={`vx-scene${sc.eve ? "" : " is-short"}`}>
         <span className="vx-wire" />
         {sc.packets.length === 0 && <span className="vx-idle">no packet</span>}
         <Person who="bob" active={sc.active.bob} />
@@ -154,29 +195,39 @@ function Lane({ result: r, step, message, onShow }: { result: MethodResult; step
         <Holds side="bob" items={sc.bob} onShow={show} />
         <Holds side="alice" items={sc.alice} onShow={show} />
 
-        <div className="vx-person vx-eve">
-          <span className="vx-dot">
-            <EveAvatar size={56} />
-          </span>
-          Eve
-          {sc.eveCopied > 0 && (
-            <span className={`vx-copied${sc.packets.length ? " vx-fadein" : ""}`} style={{ "--d": "1.2s" } as CSSProperties}>
-              copied {formatBytes(sc.eveCopied)}
+        {sc.eve && (
+          <div className="vx-person vx-eve">
+            <span className="vx-dot">
+              <EveAvatar size={56} />
             </span>
-          )}
-        </div>
+            Eve
+            {sc.eveCopied > 0 && (
+              <span className={`vx-copied${flying.length ? " vx-fadein" : ""}`} style={delay(1.2)}>
+                copied {formatBytes(sc.eveCopied)}
+              </span>
+            )}
+          </div>
+        )}
 
         {sc.packets.map((p, i) => (
-          <PacketView key={i} packet={p} y={y(i)} onShow={show} />
+          <PacketView key={i} packet={p} y={p.fx === "replay" ? y(0) : y(i)} onShow={show} />
         ))}
 
         {sc.eveBubble && (
-          <span className={`vx-bubble vx-bubble-eve ${sc.eveBubble.ok ? "is-ok" : "is-bad"} vx-fadein`} style={{ "--d": "1.3s" } as CSSProperties}>
+          <span className={`vx-bubble vx-bubble-eve ${sc.eveBubble.ok ? "is-ok" : "is-bad"} vx-fadein`} style={delay(1.3)}>
             {sc.eveBubble.text}
           </span>
         )}
+        {sc.bobBubble && (
+          <span className={`vx-bubble vx-bubble-bob ${sc.bobBubble.ok ? "is-ok" : "is-bad"} vx-fadein`} style={delay(2.7)}>
+            {sc.bobBubble.text}
+          </span>
+        )}
         {sc.aliceBubble && (
-          <span className={`vx-bubble vx-bubble-alice ${sc.aliceBubble.ok ? "is-ok" : "is-bad"} vx-fadein`} style={{ "--d": "1.5s" } as CSSProperties}>
+          <span
+            className={`vx-bubble vx-bubble-alice ${sc.aliceBubble.ok ? "is-ok" : "is-bad"} vx-fadein`}
+            style={delay(sc.aliceBubble.late ? 3.3 : caught ? 2.7 : 1.5)}
+          >
             {sc.aliceBubble.text}
           </span>
         )}
@@ -272,44 +323,87 @@ function ItemChip({ item, extra, isNew, delay = 0, onShow }: ChipProps) {
   );
 }
 
+/** Which CSS animation each kind of packet gets (see VisualExchange.css). */
+const FX_CLASS: Record<Packet["fx"], string> = {
+  plain: "is-flying",
+  copy: "is-flying",
+  hit: "is-flying is-hit",
+  mitm: "is-into-eve",
+  replay: "is-replayed",
+};
+
 function PacketView({ packet: p, y, onShow }: { packet: Packet; y: number; onShow: (item: ItemKey) => void }) {
   const w = packetWidth(p.bytes);
   const left = `calc(5% + 46px + ${w / 2}px)`;
   const right = `calc(95% - 46px - ${w / 2}px)`;
   const [a, b] = p.dir === "right" ? [left, right] : [right, left];
+  const colour = p.fx === "replay" ? "var(--eve)" : ITEMS[p.item].packet;
   const style = {
     "--a": a,
     "--b": b,
     "--y": `${y}px`,
-    left: a,
+    "--c": colour,
+    left: p.fx === "replay" ? "50%" : a,
     top: y,
     width: w,
-    background: ITEMS[p.item].packet,
+    background: colour,
   } as CSSProperties;
   const body = (
     <>
       <ItemIcon item={p.item} />
-      {ITEMS[p.item].name} · {formatBytes(p.bytes)}
+      {p.label ?? ITEMS[p.item].name} · {formatBytes(p.bytes)}
     </>
   );
+  const drop = p.drop ? " is-dropped" : "";
   return (
     <>
-      <span className="vx-packet is-flying" style={style} {...clickable(() => onShow(p.item))}>
+      <span className={`vx-packet ${FX_CLASS[p.fx]}${p.fx === "replay" ? drop : ""}`} style={style} {...clickable(() => onShow(p.item))}>
         {body}
       </span>
-      <span className="vx-packet is-ghost" style={{ ...style, background: "var(--eve)" }} aria-hidden="true">
-        {body}
-      </span>
+      {p.fx === "copy" && (
+        <span className="vx-packet is-ghost" style={{ ...style, background: "var(--eve)" }} aria-hidden="true">
+          {body}
+        </span>
+      )}
+      {p.fx === "mitm" && (
+        <span className={`vx-packet is-from-eve${drop}`} style={{ ...style, background: "var(--eve)" }} aria-hidden="true">
+          {body}
+        </span>
+      )}
     </>
   );
 }
 
 /* ───────────── Raw bytes, shown on click ───────────── */
 
-function RawPanel({ result, item, message, onClose }: { result: MethodResult; item: ItemKey; message: string; onClose: () => void }) {
+/** Items whose panel also shows what Eve's attack run did to them. */
+function attackedItems(attack: Attack | undefined, kem: boolean): ItemKey[] {
+  switch (attack?.kind) {
+    case "tampering":
+      return attack.target === "key-exchange" ? [kem ? "lock" : "pub", "sec", "mail"] : ["mail"];
+    case "mitm":
+      return ["pub", "sec", "mail"];
+    case "replay":
+      return ["mail"];
+    default:
+      return [];
+  }
+}
+
+type RawProps = {
+  result: MethodResult;
+  item: ItemKey;
+  message: string;
+  attack?: Attack;
+  outcome?: AttackOutcome;
+  onClose: () => void;
+};
+
+function RawPanel({ result, item, message, attack, outcome, onClose }: RawProps) {
   const v = rawValue(result, item, message);
   const [copied, setCopied] = useState(false);
   const full = v.parts.map((p) => p.hex).join("");
+  const evidence = outcome && attackedItems(attack, isKem(result.method)).includes(item) ? attackEvidence(outcome) : [];
   return (
     <div className="vx-raw" role="dialog" aria-label={`${ITEMS[item].name} bytes`}>
       <div className="vx-raw-head">
@@ -337,7 +431,19 @@ function RawPanel({ result, item, message, onClose }: { result: MethodResult; it
           </div>
         );
       })}
-      <p className="vx-raw-note">{v.note}</p>
+      {/* The note describes the Send without Eve; the attack run below replaces it. */}
+      {evidence.length === 0 && <p className="vx-raw-note">{v.note}</p>}
+      {evidence.length > 0 && (
+        <div className="vx-evidence">
+          <b>Eve's attack (a real run with its own keys)</b>
+          {evidence.map((e, i) => (
+            <div key={i} className="vx-evidence-row">
+              <span>{e.label}</span>
+              <span className={`vx-hexish${e.ok === true ? " is-ok" : e.ok === false ? " is-bad" : ""}`}>{e.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {full && (
         <div className="vx-raw-row">
           <button
@@ -350,7 +456,7 @@ function RawPanel({ result, item, message, onClose }: { result: MethodResult; it
           >
             {copied ? "Copied ✓" : "Copy full value"}
           </button>
-          <span className="vx-muted">Real bytes from your last Send</span>
+          <span className="vx-muted">Real bytes from your last run</span>
         </div>
       )}
     </div>
