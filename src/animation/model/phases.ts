@@ -1,122 +1,60 @@
+import { EXPECTED_SIZES } from "../../shared/constants";
 import type { MethodName, MethodResult } from "../../shared/types";
 
-/* ───────────── The 6 phases ───────────── */
+/* ───────────── The 6 steps ───────────── */
 
-export const PHASES = [
-  {
-    label: "Make keys",
-    title: "Everyone makes their keys",
-    explain:
-      "ML-KEM: only Alice, the receiver, makes a key pair (padlock = public key, gold key = private key). X25519: both sides make one.",
-  },
-  {
-    label: "Send public key",
-    title: "Public keys travel over the network",
-    explain:
-      "Watch the padlock sizes. ML-KEM public keys are much bigger than X25519's two 32-byte keys. Eve copies everything.",
-  },
-  {
-    label: "Create secret",
-    title: "A shared secret is created",
-    explain:
-      "ML-KEM: Bob creates a secret (green gem) and locks it in a box with Alice's padlock. X25519: both combine keys and get the same gem.",
-  },
-  {
-    label: "Send locked secret",
-    title: "The locked secret travels to Alice",
-    explain:
-      "Only ML-KEM sends a locked box (ciphertext). Eve copies it, but she has no key to open it. X25519 skips this step.",
-  },
-  {
-    label: "Unlock",
-    title: "Alice unlocks the secret",
-    explain:
-      "Alice opens the box with her private key. Now every pair shares the same gem, and it never crossed the network.",
-  },
-  {
-    label: "Encrypt & deliver",
-    title: "Bob encrypts the message and delivers it",
-    explain:
-      "Identical for all three: the gem becomes an AES key, Bob seals the message in an envelope, Alice checks the seal and reads it.",
-  },
+export const STEPS = [
+  "Make keys",
+  "Share public key",
+  "Create secret",
+  "Send locked secret",
+  "Same secret",
+  "Send message",
 ] as const;
 
-export const PHASE_COUNT = PHASES.length;
-/** Phases are 1–6 on screen and 0–5 in code. */
-export const LAST_PHASE = PHASE_COUNT - 1;
+export const STEP_COUNT = STEPS.length;
+/** Steps are 1–6 on screen and 0–5 in code. */
+export const LAST_STEP = STEP_COUNT - 1;
 
-/* ───────────── Objects on a lane and how they move ───────────── */
+/* ───────────── Items Bob and Alice make, send and hold ───────────── */
 
-export type PropType = "lock" | "key" | "gem" | "box" | "env";
-export type Owner = "bob" | "alice";
-/** Named horizontal spots on a lane, from Bob (left) to Alice (right). */
-export type Spot =
-  | "bobHand"
-  | "bobFront"
-  | "crossLeft"
-  | "center"
-  | "eveDrop"
-  | "crossRight"
-  | "aliceFront"
-  | "aliceHand";
-export type Row = "high" | "mid" | "low" | "eve";
-export type Pos = { spot: Spot; row: Row };
+export type ItemKey = "priv" | "pub" | "lock" | "sec" | "mail";
 
-/** One object, animated from `from` to `to`. */
-export type Prop = {
-  type: PropType;
-  owner?: Owner;
-  from: Pos;
-  to: Pos;
-  fromOpacity: number;
-  toOpacity: number;
-  scale: number;
-  delay: number;
-  label?: string;
+export const ITEMS: Record<ItemKey, { name: string; icon: "key" | "open" | "lock" | "mail"; bg: string; fg: string; packet?: string }> = {
+  priv: { name: "private key", icon: "key", bg: "#E6E8EC", fg: "#12161C" },
+  pub: { name: "public key", icon: "open", bg: "#EAF0FF", fg: "#1F4FD1", packet: "#2F5BDB" },
+  lock: { name: "locked secret", icon: "lock", bg: "#F4EFFF", fg: "#5B21B6", packet: "#7C3AED" },
+  sec: { name: "shared secret", icon: "key", bg: "#FFF1B8", fg: "#6B4E00" },
+  mail: { name: "message", icon: "mail", bg: "#E7F5EC", fg: "#18794E", packet: "#18794E" },
 };
 
-const at = (spot: Spot, row: Row = "mid"): Pos => ({ spot, row });
+/** Line text: plain words, a bold verb, or an item chip. */
+export type Token = string | { verb: string } | { item: ItemKey; extra?: string };
+/** Something a person holds. `isNew` makes it pop in: "made" early, "received" after the packet lands. */
+export type Held = { item: ItemKey; isNew?: "made" | "received"; extra?: string };
+export type Packet = { item: ItemKey; dir: "right" | "left"; bytes: number };
+export type Bubble = { text: string; ok: boolean };
 
-/** Stays where it is. */
-const still = (type: PropType, spot: Spot, owner?: Owner, row: Row = "mid"): Prop => ({
-  type, owner, from: at(spot, row), to: at(spot, row), fromOpacity: 1, toOpacity: 1, scale: 1, delay: 0,
-});
-/** Fades in. */
-const appear = (type: PropType, spot: Spot, delay: number, owner?: Owner): Prop => ({
-  ...still(type, spot, owner), fromOpacity: 0, delay,
-});
-/** Fades out. */
-const vanish = (type: PropType, spot: Spot, delay: number, owner?: Owner, row: Row = "mid"): Prop => ({
-  ...still(type, spot, owner, row), toOpacity: 0, delay,
-});
-/** Bigger payloads are drawn bigger: 0.7× for tiny keys up to 1.4× for 1184 B and above. */
-export const sizeScale = (bytes: number): number => 0.7 + 0.7 * Math.min(1, bytes / 1184);
-/** Slides across the wire, labelled with its size. */
-const travel = (type: PropType, from: Pos, to: Pos, bytes: number, owner?: Owner): Prop => ({
-  type, owner, from, to, fromOpacity: 1, toOpacity: 1, scale: sizeScale(bytes), delay: 0,
-  label: formatBytes(bytes),
-});
-/** A small copy dropping from the middle of the wire down to Eve. */
-const eveCopy = (type: PropType, owner?: Owner, delay = 0.55): Prop => ({
-  type, owner, from: at("center"), to: at("eveDrop", "eve"), fromOpacity: 0, toOpacity: 0.8, scale: 0.5, delay,
-});
+export type Scene = {
+  line: Token[];
+  /** The line is a quiet "nothing happens" note. */
+  quiet: boolean;
+  packets: Packet[];
+  bob: Held[];
+  alice: Held[];
+  active: { bob: boolean; alice: boolean };
+  eveNote: string;
+  eveBubble?: Bubble;
+  aliceBubble?: Bubble;
+  /** Everything Eve has copied up to and including this step. */
+  eveCopied: number;
+};
 
 /* ───────────── Reading numbers from a MethodResult (nothing is typed in) ───────────── */
 
 export const isKem = (method: MethodName): boolean => method !== "X25519";
 
-export const medianUs = (r: MethodResult, op: string): number => r.timings[op]?.median ?? 0;
-
-/**
- * True when every listed operation has a measured time. A real Send has no timings until the
- * benchmark has run (runExperiments), so the animation must not show 0 ms as if it were real.
- */
-export const isTimed = (r: MethodResult, ...ops: string[]): boolean => ops.every((op) => r.timings[op] !== undefined);
-
-/** Time for one step, done `times` times (X25519 does keygen and key agreement on both sides). */
-const opTime = (r: MethodResult, op: string, times = 1) => ({ us: medianUs(r, op) * times, timed: isTimed(r, op) });
-
-/** What a transmitted item is, for the animation: a padlock, a locked box, or part of the envelope. */
+/** What a transmitted item is: a public key, the ML-KEM ciphertext, or part of the sealed message. */
 export type WireKind = "publicKey" | "ciphertext" | "message";
 
 /**
@@ -133,158 +71,169 @@ export function wireKind(label: string): WireKind | null {
 export const bytesSent = (r: MethodResult, kind: WireKind): number =>
   r.transmitted.filter((t) => wireKind(t.label) === kind).reduce((a, t) => a + t.bytes, 0);
 
-/** Phase 6 time: both sides derive the AES key (HKDF ×2), Bob encrypts, Alice decrypts. */
-export const messageUs = (r: MethodResult): number =>
-  medianUs(r, "hkdf") * 2 + medianUs(r, "encrypt") + medianUs(r, "decrypt");
-
-export const messageTimed = (r: MethodResult): boolean => isTimed(r, "hkdf", "encrypt", "decrypt");
-
-/** Every step this method uses has a measured time, so running totals can be shown. */
-export const fullyTimed = (r: MethodResult): boolean =>
-  isKem(r.method) ? isTimed(r, "keygen", "encaps", "decaps", "hkdf", "encrypt", "decrypt") : isTimed(r, "keygen", "kex", "hkdf", "encrypt", "decrypt");
+const keyFrom = (r: MethodResult, from: "Bob" | "Alice") =>
+  r.transmitted.find((t) => wireKind(t.label) === "publicKey" && t.from === from);
 
 /** The message arrived intact: the tag was valid and Alice read exactly what Bob sent. */
 export const delivered = (r: MethodResult): boolean => r.correct.tagValid && r.correct.plaintextMatches;
 
-/** 500 → "0.500 ms" */
-export const formatMs = (us: number): string => `${(us / 1000).toFixed(3)} ms`;
 /** 1184 → "1,184 B" */
 export const formatBytes = (b: number): string => `${b.toLocaleString("en-US")} B`;
 
-/* ───────────── The script: what happens on each lane in each phase ───────────── */
+/** Used by the attack theatre: 0.7× for tiny keys up to 1.4× for 1184 B and above. */
+export const sizeScale = (bytes: number): number => 0.7 + 0.7 * Math.min(1, bytes / 1184);
 
-export type LaneKind = "op" | "net" | "skip";
-export type Lane = {
-  key: string;
-  name: string;
-  caption: string;
-  /** op = a computation (timed), net = something crosses the wire (bytes), skip = not needed. */
-  kind: LaneKind;
-  us: number;
-  /** For "op" lanes: false until the benchmark has measured this step. */
-  timed: boolean;
-  bytes: number;
-  skipText?: string;
-  props: Prop[];
-};
+/** Packet length grows with its size: 150 px for nothing, 260 px at 1,184 B. */
+export const packetWidth = (bytes: number): number => Math.round(150 + Math.sqrt(bytes / 1184) * 110);
 
-/** ML-KEM: Alice makes keys, Bob locks a secret in a box, Alice unlocks it. */
-function kemLane(r: MethodResult, phase: number): Lane {
-  const base = { key: r.method, name: r.method, us: 0, timed: true, bytes: 0 };
-  const pk = bytesSent(r, "publicKey");
+/** Long messages are cut so bubbles stay on one line. */
+export const shortMessage = (m: string): string => (m.length > 22 ? `${m.slice(0, 21)}…` : m);
+
+/* ───────────── The script: what happens on each lane at each step ───────────── */
+
+const chip = (item: ItemKey, extra?: string): Token => ({ item, extra });
+const v = (verb: string): Token => ({ verb });
+
+function kemScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCopied"> {
+  const pk = keyFrom(r, "Alice")?.bytes ?? bytesSent(r, "publicKey");
   const ct = bytesSent(r, "ciphertext");
-  switch (phase) {
-    case 0:
-      return { ...base, kind: "op", ...opTime(r, "keygen"),
-        caption: "Alice makes a public/private key pair (KeyGen)",
-        props: [appear("lock", "aliceHand", 0.1, "alice"), appear("key", "aliceFront", 0.5)] };
-    case 1:
-      return { ...base, kind: "net", bytes: pk,
-        caption: "Alice sends her public key to Bob",
-        props: [still("key", "aliceFront"), travel("lock", at("aliceHand"), at("bobFront"), pk, "alice"), eveCopy("lock", "alice")] };
-    case 2:
-      return { ...base, kind: "op", ...opTime(r, "encaps"),
-        caption: "Bob creates a secret and locks it with Alice's padlock (Encapsulation)",
-        props: [still("key", "aliceFront"), appear("gem", "bobHand", 0.1), vanish("lock", "bobFront", 0.7, "alice"), appear("box", "bobFront", 0.9)] };
-    case 3:
-      return { ...base, kind: "net", bytes: ct,
-        caption: "Bob sends the locked box to Alice",
-        props: [still("key", "aliceFront"), still("gem", "bobHand"), travel("box", at("bobFront"), at("aliceHand"), ct), eveCopy("box")] };
-    default:
-      return { ...base, kind: "op", ...opTime(r, "decaps"),
-        caption: "Alice opens the box with her private key (Decapsulation)",
-        props: [still("key", "aliceFront"), still("gem", "bobHand"), vanish("box", "aliceHand", 0.4), appear("gem", "aliceHand", 0.8)] };
-  }
+  const mail = bytesSent(r, "message");
+  const lines: Token[][] = [
+    ["Alice ", v("makes"), " ", chip("priv"), " ", chip("pub")],
+    ["Alice ", v("sends"), " ", chip("pub", formatBytes(pk)), " → Bob"],
+    ["Bob ", v("makes"), " ", chip("sec"), " and locks it with Alice's public key → ", chip("lock")],
+    ["Bob ", v("sends"), " ", chip("lock", formatBytes(ct)), " → Alice"],
+    ["Alice ", v("opens"), " ", chip("lock"), " with her ", chip("priv"), " → ", chip("sec")],
+    ["Bob ", v("encrypts"), " the message with ", chip("sec"), " and ", v("sends"), " ", chip("mail", formatBytes(mail)), " → Alice"],
+  ];
+  const packets: Packet[] =
+    step === 1 ? [{ item: "pub", dir: "left", bytes: pk }] :
+    step === 3 ? [{ item: "lock", dir: "right", bytes: ct }] :
+    step === 5 ? [{ item: "mail", dir: "right", bytes: mail }] : [];
+  const alice: Held[] = [
+    { item: "priv" },
+    ...(step === 0 ? [{ item: "pub", isNew: "made" } as Held] : []),
+    ...(step >= 4 ? [{ item: "sec", isNew: step === 4 ? "made" : undefined } as Held] : []),
+  ];
+  const bob: Held[] = [
+    ...(step === 1 || step === 2 ? [{ item: "pub", isNew: step === 1 ? "received" : undefined, extra: "from Alice" } as Held] : []),
+    ...(step >= 2 ? [{ item: "sec", isNew: step === 2 ? "made" : undefined } as Held] : []),
+    ...(step === 2 ? [{ item: "lock", isNew: "made" } as Held] : []),
+  ];
+  const who = ["a", "a", "b", "b", "a", "b"][step];
+  return { line: lines[step], quiet: false, packets, bob, alice, active: { bob: who === "b", alice: who === "a" } };
 }
 
-/** X25519: both make keys, swap padlocks, each computes the same gem. Phases 4–5 are not needed. */
-function dhLane(r: MethodResult, phase: number): Lane {
-  const base = { key: r.method, name: r.method, us: 0, timed: true, bytes: 0 };
-  const keysBoth = [still("key", "bobHand"), still("key", "aliceHand")];
-  switch (phase) {
-    case 0:
-      return { ...base, kind: "op", ...opTime(r, "keygen", 2),
-        caption: "Bob and Alice each make a key pair",
-        props: [appear("lock", "bobFront", 0.1, "bob"), appear("key", "bobHand", 0.5), appear("lock", "aliceFront", 0.1, "alice"), appear("key", "aliceHand", 0.5)] };
-    case 1: {
-      const pks = bytesSent(r, "publicKey");
-      return { ...base, kind: "net", bytes: pks,
-        caption: "They swap their public keys",
-        props: [...keysBoth,
-          travel("lock", at("bobFront"), at("crossRight", "high"), pks / 2, "bob"),
-          travel("lock", at("aliceFront"), at("crossLeft", "low"), pks / 2, "alice"),
-          eveCopy("lock", "bob")] };
-    }
-    case 2:
-      return { ...base, kind: "op", ...opTime(r, "kex", 2),
-        caption: "Each combines their private key with the other's padlock (Key agreement)",
-        props: [...keysBoth, vanish("lock", "crossLeft", 0.4, "alice", "low"), vanish("lock", "crossRight", 0.4, "bob", "high"),
-          appear("gem", "bobFront", 0.8), appear("gem", "aliceFront", 0.8)] };
-    default:
-      return { ...base, kind: "skip",
-        caption: phase === 3 ? "No locked box to send" : "Nothing to unlock",
-        skipText: phase === 3
-          ? "X25519 has no ciphertext: both sides already computed the gem themselves."
-          : "Bob and Alice already share the same gem.",
-        props: [...keysBoth, still("gem", "bobFront"), still("gem", "aliceFront")] };
-  }
-}
-
-/** The lane for one method in phases 1–5 (index 0–4). */
-export function methodLane(r: MethodResult, phase: number): Lane {
-  return isKem(r.method) ? kemLane(r, phase) : dhLane(r, phase);
-}
-
-/** Phase 6 (index 5): one shared lane, because this step is identical for every method. */
-export function messageLane(results: MethodResult[]): Lane {
-  const bytes = results.length ? bytesSent(results[0], "message") : 0;
+function dhScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCopied"> {
+  const bobPk = keyFrom(r, "Bob")?.bytes ?? 0;
+  const alicePk = keyFrom(r, "Alice")?.bytes ?? 0;
+  const mail = bytesSent(r, "message");
+  const each = bobPk === alicePk ? `${formatBytes(bobPk)} each` : `${formatBytes(bobPk)} / ${formatBytes(alicePk)}`;
+  const lines: Token[][] = [
+    ["Bob and Alice each ", v("make"), " ", chip("priv"), " ", chip("pub")],
+    ["Bob and Alice ", v("swap"), " ", chip("pub", each)],
+    ["Each ", v("mixes"), " own ", chip("priv"), " + the other's public key → ", chip("sec")],
+    ["Nothing to send: X25519 needs no locked secret"],
+    ["Nothing to do: both already have the ", chip("sec")],
+    ["Bob ", v("encrypts"), " the message with ", chip("sec"), " and ", v("sends"), " ", chip("mail", formatBytes(mail)), " → Alice"],
+  ];
+  const packets: Packet[] =
+    step === 1 ? [{ item: "pub", dir: "right", bytes: bobPk }, { item: "pub", dir: "left", bytes: alicePk }] :
+    step === 5 ? [{ item: "mail", dir: "right", bytes: mail }] : [];
+  const side = (other: string): Held[] => [
+    { item: "priv" },
+    ...(step === 0 ? [{ item: "pub", isNew: "made" } as Held] :
+      step <= 2 ? [{ item: "pub", isNew: step === 1 ? "received" : undefined, extra: `from ${other}` } as Held] : []),
+    ...(step >= 2 ? [{ item: "sec", isNew: step === 2 ? "made" : undefined } as Held] : []),
+  ];
+  const busy = step <= 2;
   return {
-    key: "all",
-    name: `All ${results.length} methods`,
-    caption: "Derive AES key (HKDF) → encrypt (AES-256-GCM) → send → check tag → decrypt",
-    kind: "net",
-    us: 0,
-    timed: true,
-    bytes,
-    props: [still("gem", "bobHand"), still("gem", "aliceHand"), travel("env", at("bobFront"), at("aliceFront"), bytes), eveCopy("env")],
+    line: lines[step],
+    quiet: step === 3 || step === 4,
+    packets,
+    bob: side("Alice"),
+    alice: side("Bob"),
+    active: { bob: busy || step === 5, alice: busy },
   };
 }
 
-export function lanesFor(results: MethodResult[], phase: number): Lane[] {
-  return phase >= LAST_PHASE ? [messageLane(results)] : results.map((r) => methodLane(r, phase));
+/** One lane at one step. Eve only listens: she copies every packet on the wire. */
+export function sceneFor(r: MethodResult, step: number, message: string): Scene {
+  const s = Math.min(Math.max(step, 0), LAST_STEP);
+  const kem = isKem(r.method);
+  const base = kem ? kemScene(r, s) : dhScene(r, s);
+  let eveCopied = 0;
+  for (let i = 0; i <= s; i++) {
+    (kem ? kemScene(r, i) : dhScene(r, i)).packets.forEach((p) => (eveCopied += p.bytes));
+  }
+  const scene: Scene = { ...base, eveNote: base.packets.length ? "Eve copies it" : "", eveCopied };
+
+  if (!r.correct.secretsMatch && s >= (kem ? 4 : 2)) {
+    scene.alice = scene.alice.map((h) => (h.item === "sec" ? { ...h, extra: "≠ Bob's" } : h));
+  }
+  if (s === LAST_STEP) {
+    const msg = shortMessage(message);
+    scene.aliceBubble = delivered(r)
+      ? { text: `Reads “${msg}” ✓`, ok: true }
+      : { text: "✗ Rejected: tag check failed", ok: false };
+    scene.eveNote = kem
+      ? "Eve copies it, but even a quantum computer can't open it"
+      : "Eve copies it; a future quantum computer could break the key and read it";
+    scene.eveBubble = kem ? { text: "Can't open it 🔒", ok: true } : { text: "Keeps it for a quantum computer", ok: false };
+  }
+  return scene;
 }
 
-/* ───────────── Totals under the lanes ───────────── */
+/* ───────────── Click-to-reveal: the real bytes from this run ───────────── */
 
-/** Rank of each measured lane in this phase (0 = fastest). Only when 2+ lanes have real times. */
-export function speedRanks(lanes: Lane[]): Map<string, number> {
-  const ops = lanes.filter((l) => l.kind === "op" && l.timed).sort((a, b) => a.us - b.us);
-  return new Map(ops.length > 1 ? ops.map((l, i) => [l.key, i]) : []);
-}
-
-export type Total = {
-  method: string;
-  /** null when a finished step has no measured time yet. */
-  us: number | null;
+export type RawValue = {
   bytes: number;
+  /** One or more hex strings, labelled. Empty when the value never left its owner. */
+  parts: { who: string; hex: string }[];
+  note: string;
 };
 
-/** Running totals per method ("so far" boxes), counting every phase that has finished. */
-export function soFar(results: MethodResult[], phase: number, phaseDone: boolean): Total[] {
-  const finished = (i: number) => i < phase || (i === phase && phaseDone);
-  return results.map((r) => {
-    let us = 0;
-    let bytes = 0;
-    for (let i = 0; i < LAST_PHASE; i++) {
-      if (!finished(i)) continue;
-      const lane = methodLane(r, i);
-      us += lane.us;
-      bytes += lane.bytes;
+const sum = (parts: { hex: string }[]) => parts.reduce((a, p) => a + p.hex.length / 2, 0);
+
+export function rawValue(r: MethodResult, item: ItemKey, message: string): RawValue {
+  const kem = isKem(r.method);
+  const size = EXPECTED_SIZES[r.method];
+  switch (item) {
+    case "priv":
+      return { bytes: size.sk, parts: [], note: "Never sent. It stays with its owner, so Eve never sees it." };
+    case "sec":
+      return {
+        bytes: size.ss,
+        parts: [],
+        note: r.correct.secretsMatch
+          ? "✓ Same secret on both sides. It never crossed the network."
+          : "✗ Different secrets: the message will be rejected.",
+      };
+    case "pub": {
+      const keys = (kem ? [keyFrom(r, "Alice")] : [keyFrom(r, "Bob"), keyFrom(r, "Alice")]).filter((t) => t !== undefined);
+      const parts = keys.map((t) => ({ who: kem ? "Alice" : t.from, hex: t.hex }));
+      return { bytes: sum(parts), parts, note: "Sent in the open. Anyone on the network can copy it." };
     }
-    if (finished(LAST_PHASE)) {
-      us += messageUs(r);
-      bytes += bytesSent(r, "message");
+    case "lock": {
+      const parts = r.transmitted.filter((t) => wireKind(t.label) === "ciphertext").map((t) => ({ who: "Bob", hex: t.hex }));
+      return { bytes: sum(parts), parts, note: "Sent in the open. Only Alice's private key can open it." };
     }
-    return { method: r.method, us: fullyTimed(r) ? us : null, bytes };
-  });
+    case "mail": {
+      const parts = r.transmitted
+        .filter((t) => wireKind(t.label) === "message")
+        .map((t) => ({ who: /IV/.test(t.label) ? "Nonce" : "Ciphertext + tag", hex: t.hex }));
+      return {
+        bytes: sum(parts),
+        parts,
+        note: delivered(r) ? `Alice decrypts it to “${shortMessage(message)}”` : "Alice's tag check failed, so she reads nothing.",
+      };
+    }
+  }
+}
+
+/** "a1b2c3…" → "a1 b2 c3 … 2,368 more bytes … 7f 00" (first 12, last 4). */
+export function hexPreview(hex: string): { head: string; skipped: number; tail: string } {
+  const pairs = hex.match(/../g) ?? [];
+  if (pairs.length <= 16) return { head: pairs.join(" "), skipped: 0, tail: "" };
+  return { head: pairs.slice(0, 12).join(" "), skipped: pairs.length - 16, tail: pairs.slice(-4).join(" ") };
 }

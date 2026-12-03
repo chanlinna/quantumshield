@@ -1,4 +1,4 @@
-import type { PropType } from "./model/phases";
+export type PropType = "lock" | "key" | "gem" | "box" | "env";
 
 const SIZE = 36;
 

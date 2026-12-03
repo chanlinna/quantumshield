@@ -1,61 +1,47 @@
-import { LAST_PHASE } from "./phases";
-
-/** start = objects at their starting spots; moving = sliding; done = settled, numbers shown. */
-export type AnimStage = "start" | "moving" | "done";
+import { LAST_STEP } from "./phases";
 
 export type LiveState = {
-  phase: number;
-  stage: AnimStage;
-  auto: boolean;
+  step: number;
+  playing: boolean;
   finished: boolean;
-  /** Goes up by one every time a phase starts playing; the component restarts its timers on each new run. */
-  run: number;
 };
 
 export type LiveAction =
-  | { type: "go"; phase: number }
-  | { type: "move" }
-  | { type: "settle" }
+  | { type: "go"; step: number }
   | { type: "next" }
   | { type: "back" }
-  | { type: "toggleAuto" }
-  | { type: "autoTick" }
-  | { type: "replayAuto" }
+  | { type: "togglePlay" }
+  | { type: "tick" }
+  | { type: "pause" }
   | { type: "skip" };
 
-/** The last phase has finished playing: auto-play stops here and offers a replay. */
-export const atEnd = (s: LiveState): boolean => s.phase === LAST_PHASE && s.stage === "done";
+/** Nothing plays until the viewer presses Play or Next. */
+export const initialLive: LiveState = { step: 0, playing: false, finished: false };
 
-export const initialLive: LiveState = { phase: 0, stage: "start", auto: false, finished: false, run: 0 };
+/** How long one step stays on screen while playing. */
+export const STEP_MS = 3400;
 
-/** How long one phase animates, and the pause between phases in Auto-play. */
-export const PHASE_MS = 2100;
-export const AUTO_GAP_MS = 900;
+const clamp = (n: number) => Math.min(Math.max(n, 0), LAST_STEP);
 
 export function liveReducer(s: LiveState, a: LiveAction): LiveState {
   switch (a.type) {
     case "go":
-      return { ...s, phase: Math.min(Math.max(a.phase, 0), LAST_PHASE), stage: "start", finished: false, run: s.run + 1 };
-    case "move":
-      return s.stage === "start" ? { ...s, stage: "moving" } : s;
-    case "settle":
-      return { ...s, stage: "done" };
+      return { step: clamp(a.step), playing: false, finished: false };
     case "next":
-      if (s.stage !== "done" || s.finished) return s;
-      return s.phase < LAST_PHASE
-        ? { ...s, phase: s.phase + 1, stage: "start", run: s.run + 1 }
-        : { ...s, finished: true, auto: false };
+      // Next on the last step is "Show results".
+      return s.step < LAST_STEP ? { ...s, step: s.step + 1, playing: false } : { ...s, playing: false, finished: true };
     case "back":
-      return { ...s, phase: Math.max(0, s.phase - 1), stage: "start", finished: false, run: s.run + 1 };
-    case "toggleAuto":
-      return { ...s, auto: !s.auto };
-    case "autoTick":
-      // Auto-play moves to the next phase, but stops on phase 6 instead of finishing.
-      if (!s.auto || s.stage !== "done" || s.finished) return s;
-      return atEnd(s) ? { ...s, auto: false } : { ...s, phase: s.phase + 1, stage: "start", run: s.run + 1 };
-    case "replayAuto":
-      return { ...s, phase: 0, stage: "start", auto: true, finished: false, run: s.run + 1 };
+      return { ...s, step: clamp(s.step - 1), playing: false };
+    case "togglePlay":
+      if (s.playing) return { ...s, playing: false };
+      // Play on the last step starts again from step 1.
+      return { ...s, step: s.step === LAST_STEP ? 0 : s.step, playing: true };
+    case "tick":
+      if (!s.playing) return s;
+      return { ...s, step: clamp(s.step + 1), playing: s.step + 1 < LAST_STEP };
+    case "pause":
+      return s.playing ? { ...s, playing: false } : s;
     case "skip":
-      return { ...s, finished: true, auto: false };
+      return { ...s, playing: false, finished: true };
   }
 }
