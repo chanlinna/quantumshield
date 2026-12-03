@@ -46,7 +46,6 @@ export default function ExperimentPage() {
   });
 
   const [benchmark, setBenchmark] = useState<BenchmarkState>({ status: "idle" });
-  const [animationDone, setAnimationDone] = useState(false);
   const [lastSent, setLastSent] = useState<LastSend | null>(null);
   const lastSentRef = useRef<LastSend | null>(null);
   const byMethod: BenchmarkTimings = timingsForLastSend(benchmark, lastSent?.bytes ?? null);
@@ -108,7 +107,7 @@ export default function ExperimentPage() {
   });
   const failedMethods = METHODS.filter((method) => methods[method].status === "error");
 
-  const showResults = animationDone || (sendResults.length === 0 && failedMethods.length > 0);
+  const showResults = sendResults.length > 0 || failedMethods.length > 0;
 
   const { progress } = tests;
   const finishedRuns = progress
@@ -168,7 +167,7 @@ export default function ExperimentPage() {
         </section>
       )}
 
-      <ExchangeSteps results={sendResults} onFinishedChange={setAnimationDone} />
+      <ExchangeSteps results={sendResults} />
 
       {showResults && (
         <>

@@ -32,8 +32,22 @@ export const ITEMS: Record<ItemKey, { name: string; icon: "key" | "open" | "lock
 export type Token = string | { verb: string } | { item: ItemKey; extra?: string };
 /** Something a person holds. `isNew` makes it pop in: "made" early, "received" after the packet lands. */
 export type Held = { item: ItemKey; isNew?: "made" | "received"; extra?: string };
-export type Packet = { item: ItemKey; dir: "right" | "left"; bytes: number };
-export type Bubble = { text: string; ok: boolean };
+/**
+ * How a packet moves. copy = flies across while Eve takes a copy; hit = Eve changes it on the way;
+ * mitm = Eve catches it and sends her own; replay = Eve sends her old copy again.
+ */
+export type PacketFx = "plain" | "copy" | "hit" | "mitm" | "replay";
+export type Packet = {
+  item: ItemKey;
+  dir: "right" | "left";
+  bytes: number;
+  fx: PacketFx;
+  /** Rejected on arrival: fades out instead of landing. */
+  drop?: boolean;
+  label?: string;
+};
+/** ok = good for Bob and Alice (green). late = shown after a replayed copy arrives. */
+export type Bubble = { text: string; ok: boolean; late?: boolean };
 
 export type Scene = {
   line: Token[];
@@ -43,12 +57,18 @@ export type Scene = {
   bob: Held[];
   alice: Held[];
   active: { bob: boolean; alice: boolean };
+  /** Eve is drawn only when an attack is chosen. */
+  eve: boolean;
   eveNote: string;
   eveBubble?: Bubble;
+  bobBubble?: Bubble;
   aliceBubble?: Bubble;
   /** Everything Eve has copied up to and including this step. */
   eveCopied: number;
 };
+
+/** The parts of a scene that come from the exchange itself, before any attack. */
+export type BaseScene = Omit<Scene, "eve" | "eveNote" | "eveCopied">;
 
 /* ───────────── Reading numbers from a MethodResult (nothing is typed in) ───────────── */
 
@@ -91,10 +111,10 @@ export const shortMessage = (m: string): string => (m.length > 22 ? `${m.slice(0
 
 /* ───────────── The script: what happens on each lane at each step ───────────── */
 
-const chip = (item: ItemKey, extra?: string): Token => ({ item, extra });
-const v = (verb: string): Token => ({ verb });
+export const chip = (item: ItemKey, extra?: string): Token => ({ item, extra });
+export const v = (verb: string): Token => ({ verb });
 
-function kemScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCopied"> {
+function kemScene(r: MethodResult, step: number): BaseScene {
   const pk = keyFrom(r, "Alice")?.bytes ?? bytesSent(r, "publicKey");
   const ct = bytesSent(r, "ciphertext");
   const mail = bytesSent(r, "message");
@@ -107,9 +127,9 @@ function kemScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCo
     ["Bob ", v("encrypts"), " the message with ", chip("sec"), " and ", v("sends"), " ", chip("mail", formatBytes(mail)), " → Alice"],
   ];
   const packets: Packet[] =
-    step === 1 ? [{ item: "pub", dir: "left", bytes: pk }] :
-    step === 3 ? [{ item: "lock", dir: "right", bytes: ct }] :
-    step === 5 ? [{ item: "mail", dir: "right", bytes: mail }] : [];
+    step === 1 ? [{ item: "pub", dir: "left", bytes: pk, fx: "plain" }] :
+    step === 3 ? [{ item: "lock", dir: "right", bytes: ct, fx: "plain" }] :
+    step === 5 ? [{ item: "mail", dir: "right", bytes: mail, fx: "plain" }] : [];
   const alice: Held[] = [
     { item: "priv" },
     ...(step === 0 ? [{ item: "pub", isNew: "made" } as Held] : []),
@@ -124,7 +144,7 @@ function kemScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCo
   return { line: lines[step], quiet: false, packets, bob, alice, active: { bob: who === "b", alice: who === "a" } };
 }
 
-function dhScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCopied"> {
+function dhScene(r: MethodResult, step: number): BaseScene {
   const bobPk = keyFrom(r, "Bob")?.bytes ?? 0;
   const alicePk = keyFrom(r, "Alice")?.bytes ?? 0;
   const mail = bytesSent(r, "message");
@@ -138,8 +158,8 @@ function dhScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCop
     ["Bob ", v("encrypts"), " the message with ", chip("sec"), " and ", v("sends"), " ", chip("mail", formatBytes(mail)), " → Alice"],
   ];
   const packets: Packet[] =
-    step === 1 ? [{ item: "pub", dir: "right", bytes: bobPk }, { item: "pub", dir: "left", bytes: alicePk }] :
-    step === 5 ? [{ item: "mail", dir: "right", bytes: mail }] : [];
+    step === 1 ? [{ item: "pub", dir: "right", bytes: bobPk, fx: "plain" }, { item: "pub", dir: "left", bytes: alicePk, fx: "plain" }] :
+    step === 5 ? [{ item: "mail", dir: "right", bytes: mail, fx: "plain" }] : [];
   const side = (other: string): Held[] => [
     { item: "priv" },
     ...(step === 0 ? [{ item: "pub", isNew: "made" } as Held] :
@@ -157,31 +177,44 @@ function dhScene(r: MethodResult, step: number): Omit<Scene, "eveNote" | "eveCop
   };
 }
 
-/** One lane at one step. Eve only listens: she copies every packet on the wire. */
-export function sceneFor(r: MethodResult, step: number, message: string): Scene {
+/** The exchange without Eve: what Bob and Alice do, and whether the message arrived. */
+export function baseScene(r: MethodResult, step: number, message: string): BaseScene {
   const s = Math.min(Math.max(step, 0), LAST_STEP);
   const kem = isKem(r.method);
-  const base = kem ? kemScene(r, s) : dhScene(r, s);
-  let eveCopied = 0;
-  for (let i = 0; i <= s; i++) {
-    (kem ? kemScene(r, i) : dhScene(r, i)).packets.forEach((p) => (eveCopied += p.bytes));
-  }
-  const scene: Scene = { ...base, eveNote: base.packets.length ? "Eve copies it" : "", eveCopied };
-
+  const scene = kem ? kemScene(r, s) : dhScene(r, s);
   if (!r.correct.secretsMatch && s >= (kem ? 4 : 2)) {
     scene.alice = scene.alice.map((h) => (h.item === "sec" ? { ...h, extra: "≠ Bob's" } : h));
   }
   if (s === LAST_STEP) {
-    const msg = shortMessage(message);
     scene.aliceBubble = delivered(r)
-      ? { text: `Reads “${msg}” ✓`, ok: true }
+      ? { text: `Reads “${shortMessage(message)}” ✓`, ok: true }
       : { text: "✗ Rejected: tag check failed", ok: false };
-    scene.eveNote = kem
-      ? "Eve copies it, but even a quantum computer can't open it"
-      : "Eve copies it; a future quantum computer could break the key and read it";
-    scene.eveBubble = kem ? { text: "Can't open it 🔒", ok: true } : { text: "Keeps it for a quantum computer", ok: false };
   }
   return scene;
+}
+
+/**
+ * One lane at one step. `addEve` draws Eve's attack on top of the plain exchange;
+ * leave it out for a run with no attack.
+ */
+export function sceneFor(
+  r: MethodResult,
+  step: number,
+  message: string,
+  addEve?: (scene: BaseScene, step: number) => Omit<Scene, "eveCopied">,
+): Scene {
+  const build = (i: number): Omit<Scene, "eveCopied"> => {
+    const base = baseScene(r, i, message);
+    return addEve ? addEve(base, i) : { ...base, eve: false, eveNote: "" };
+  };
+  const s = Math.min(Math.max(step, 0), LAST_STEP);
+  let eveCopied = 0;
+  for (let i = 0; i <= s; i++) {
+    build(i).packets.forEach((p) => {
+      if (p.fx !== "plain" && p.fx !== "replay") eveCopied += p.bytes;
+    });
+  }
+  return { ...build(s), eveCopied };
 }
 
 /* ───────────── Click-to-reveal: the real bytes from this run ───────────── */

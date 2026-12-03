@@ -1,25 +1,30 @@
-import LiveExchange from "../../animation/LiveExchange";
+import { useState } from "react";
+import VisualiseExchange, { type Attack } from "../../animation/VisualiseExchange";
 import type { MethodResult } from "../../shared/types";
 
 type Props = {
   results: MethodResult[];
-  /** true once the viewer has finished or skipped the animation; false again on Replay or a new Send. */
-  onFinishedChange?: (finished: boolean) => void;
+  /** Eve's attack from the input screen; none until the Eve picker is wired in. */
+  attack?: Attack;
 };
 
-/** The live exchange for the last Send. Renders nothing before a Send. */
-export default function ExchangeSteps({ results, onFinishedChange }: Props) {
+/** The "Visualise exchange" button and its pop-up. Renders nothing before a Send. */
+export default function ExchangeSteps({ results, attack }: Props) {
+  const [open, setOpen] = useState(false);
   if (results.length === 0) return null;
 
-  // Every Send makes new random keys, so their bytes identify the run: a new Send restarts the animation.
-  const runId = results.map((r) => r.transmitted[0]?.hex ?? r.method).join("|");
-
   return (
-    <LiveExchange
-      key={runId}
-      results={results}
-      message={results[0].decryptedMessage ?? ""}
-      onFinishedChange={onFinishedChange}
-    />
+    <>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>
+        Visualise exchange
+      </button>
+      <VisualiseExchange
+        open={open}
+        onClose={() => setOpen(false)}
+        results={results}
+        message={results[0].decryptedMessage ?? ""}
+        attack={attack}
+      />
+    </>
   );
 }
