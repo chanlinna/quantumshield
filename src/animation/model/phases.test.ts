@@ -1,58 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { runExchange } from "../../crypto/exchange";
 import { EXPECTED_SIZES } from "../../shared/constants";
-import { makeFakeResult, makeFakeResults } from "../fixtures/fakeResults";
-import { buildSteps } from "../../pages/Experiment/steps";
+import type { MethodResult } from "../../shared/types";
+import { makeFakeResult } from "../fixtures/fakeResults";
 import {
-  LAST_PHASE,
-  PHASES,
-  PHASE_COUNT,
+  LAST_STEP,
+  STEPS,
+  STEP_COUNT,
   delivered,
-  lanesFor,
-  messageUs,
-  soFar,
-  speedRanks,
+  hexPreview,
+  packetWidth,
+  rawValue,
+  sceneFor,
+  shortMessage,
   wireKind,
+  type Scene,
 } from "./phases";
 
-const MSG = "Transfer approved: 2,500 USD"; // 28 bytes → 56 B sealed
-const results = makeFakeResults(MSG);
+const MSG = "Transfer approved: 2,500 USD"; // 28 bytes → 12 + 28 + 16 = 56 B sealed
+const SEALED = 12 + 28 + 16;
+const all = (r: MethodResult): Scene[] => STEPS.map((_, i) => sceneFor(r, i, MSG));
+const items = (s: Scene, side: "bob" | "alice") => s[side].map((h) => h.item);
 
-describe("phases", () => {
-  it("has the 6 phases from the design, in order", () => {
-    expect(PHASE_COUNT).toBe(6);
-    expect(PHASES.map((p) => p.label)).toEqual([
-      "Make keys",
-      "Send public key",
-      "Create secret",
-      "Send locked secret",
-      "Unlock",
-      "Encrypt & deliver",
-    ]);
-  });
-
-  it("every phase builds lanes for all 3 methods (phase 6 is one shared lane)", () => {
-    for (let p = 0; p < PHASE_COUNT; p++) {
-      const lanes = lanesFor(results, p);
-      expect(lanes.length).toBe(p === LAST_PHASE ? 1 : 3);
-      lanes.forEach((l) => expect(l.props.length).toBeGreaterThan(0));
-    }
-  });
-
-  it("X25519 shows 'Not needed' (skip) in phases 4 and 5 only", () => {
-    const x = (p: number) => lanesFor(results, p).find((l) => l.key === "X25519")!;
-    expect(x(3).kind).toBe("skip");
-    expect(x(4).kind).toBe("skip");
-    expect(x(3).skipText).toBeTruthy();
-    [0, 1, 2].forEach((p) => expect(x(p).kind).not.toBe("skip"));
-  });
-
-  it("ML-KEM lanes never skip", () => {
-    for (let p = 0; p < LAST_PHASE; p++) {
-      lanesFor(results, p)
-        .filter((l) => l.key !== "X25519")
-        .forEach((l) => expect(l.kind).not.toBe("skip"));
-    }
+describe("steps", () => {
+  it("has the 6 steps from the design, in order", () => {
+    expect(STEP_COUNT).toBe(6);
+    expect(STEPS).toEqual(["Make keys", "Share public key", "Create secret", "Send locked secret", "Same secret", "Send message"]);
   });
 });
 
@@ -69,164 +42,138 @@ describe("wireKind recognises the labels runExchange writes", () => {
   });
 });
 
-describe("works with the real runExchange output", () => {
-  it.each(["ML-KEM-512", "ML-KEM-768", "X25519"] as const)("%s: every wire item is found", async (method) => {
-    const real = await runExchange(method, MSG);
-    const lane = (p: number) => lanesFor([real], p)[0];
-    const size = EXPECTED_SIZES[method];
+describe("ML-KEM lane", () => {
+  const s = all(makeFakeResult("ML-KEM-768", MSG));
 
-    expect(lane(1).bytes).toBe(method === "X25519" ? size.pk * 2 : size.pk);
-    if (method !== "X25519") expect(lane(3).bytes).toBe(size.ct);
-    expect(lane(LAST_PHASE).bytes).toBe(12 + 28 + 16);
-    real.transmitted.forEach((t) => expect(wireKind(t.label)).not.toBeNull());
+  it("sends the public key left, the locked secret right, then the message right", () => {
+    expect(s.map((x) => x.packets.map((p) => `${p.item}:${p.dir}:${p.bytes}`))).toEqual([
+      [],
+      ["pub:left:1184"],
+      [],
+      ["lock:right:1088"],
+      [],
+      [`mail:right:${SEALED}`],
+    ]);
+  });
+
+  it("only Alice makes keys; Bob gets the secret at step 3, Alice at step 5", () => {
+    expect(items(s[0], "alice")).toEqual(["priv", "pub"]);
+    expect(items(s[0], "bob")).toEqual([]);
+    expect(items(s[2], "bob")).toEqual(["pub", "sec", "lock"]);
+    expect(items(s[3], "alice")).not.toContain("sec");
+    expect(items(s[4], "alice")).toContain("sec");
+  });
+
+  it("the private key never travels", () => {
+    s.forEach((x) => x.packets.forEach((p) => expect(p.item).not.toBe("priv")));
+    s.forEach((x) => expect(items(x, "alice")[0]).toBe("priv"));
+  });
+
+  it("the received public key pops in after the packet lands", () => {
+    expect(s[1].bob[0]).toMatchObject({ item: "pub", isNew: "received", extra: "from Alice" });
   });
 });
 
-describe("numbers come from MethodResult, not from the animation", () => {
-  it("bytes on the wire are read from transmitted[]", () => {
-    const k768 = (p: number) => lanesFor(results, p).find((l) => l.key === "ML-KEM-768")!;
-    expect(k768(1).bytes).toBe(1184);
-    expect(k768(3).bytes).toBe(1088);
-    expect(lanesFor(results, 1).find((l) => l.key === "X25519")!.bytes).toBe(64);
-    // IV 12 B + (28 B message + 16 B tag)
-    expect(lanesFor(results, LAST_PHASE)[0].bytes).toBe(12 + 28 + 16);
+describe("X25519 lane", () => {
+  const s = all(makeFakeResult("X25519", MSG));
+
+  it("both sides swap 32 B keys and nothing is sent at steps 4 and 5", () => {
+    expect(s[1].packets.map((p) => `${p.dir}:${p.bytes}`)).toEqual(["right:32", "left:32"]);
+    expect(s[3].packets).toEqual([]);
+    expect(s[4].packets).toEqual([]);
+    expect(s[3].quiet && s[4].quiet).toBe(true);
+  });
+
+  it("both sides hold the same secret from step 3", () => {
+    expect(items(s[2], "bob")).toContain("sec");
+    expect(items(s[2], "alice")).toContain("sec");
+    expect(items(s[1], "bob")).not.toContain("sec");
+  });
+});
+
+describe("Eve listens", () => {
+  it("copies every packet: the running total ends at the whole run's bytes", () => {
+    (["ML-KEM-512", "ML-KEM-768", "X25519"] as const).forEach((m) => {
+      const r = makeFakeResult(m, MSG);
+      expect(sceneFor(r, LAST_STEP, MSG).eveCopied).toBe(r.totalBytes);
+      expect(sceneFor(r, 0, MSG).eveCopied).toBe(0);
+    });
+  });
+
+  it("can't open ML-KEM; X25519 is kept for a future quantum computer", () => {
+    expect(sceneFor(makeFakeResult("ML-KEM-512", MSG), LAST_STEP, MSG).eveBubble?.ok).toBe(true);
+    expect(sceneFor(makeFakeResult("X25519", MSG), LAST_STEP, MSG).eveBubble?.ok).toBe(false);
+  });
+});
+
+describe("Alice's result comes from the run", () => {
+  it("reads the message when it was delivered", () => {
+    expect(sceneFor(makeFakeResult("X25519", MSG), LAST_STEP, MSG).aliceBubble).toEqual({ text: `Reads “${shortMessage(MSG)}” ✓`, ok: true });
+  });
+
+  it("rejects it when the tag check failed", () => {
+    const r = makeFakeResult("ML-KEM-768", MSG);
+    r.correct.tagValid = false;
+    expect(delivered(r)).toBe(false);
+    expect(sceneFor(r, LAST_STEP, MSG).aliceBubble?.ok).toBe(false);
+  });
+
+  it("marks Alice's secret when the secrets differ", () => {
+    const r = makeFakeResult("ML-KEM-768", MSG);
+    r.correct.secretsMatch = false;
+    expect(sceneFor(r, 4, MSG).alice.find((h) => h.item === "sec")?.extra).toBe("≠ Bob's");
+    expect(sceneFor(r, 3, MSG).alice.find((h) => h.item === "sec")).toBeUndefined();
   });
 
   it("a changed result changes the lane (nothing is hard-coded)", () => {
     const r = makeFakeResult("ML-KEM-768", MSG);
     r.transmitted[0].bytes = 999;
-    r.timings.keygen.median = 123;
-    expect(lanesFor([r], 1)[0].bytes).toBe(999);
-    expect(lanesFor([r], 0)[0].us).toBe(123);
-  });
-
-  it("X25519 counts both sides' keygen and key agreement", () => {
-    const x = makeFakeResult("X25519", MSG);
-    expect(lanesFor([x], 0)[0].us).toBe(x.timings.keygen.median * 2);
-    expect(lanesFor([x], 2)[0].us).toBe(x.timings.kex.median * 2);
-  });
-
-  it("phase 6 time = HKDF on both sides + encrypt + decrypt", () => {
-    const r = results[0];
-    expect(messageUs(r)).toBe(r.timings.hkdf.median * 2 + r.timings.encrypt.median + r.timings.decrypt.median);
+    expect(sceneFor(r, 1, MSG).packets[0].bytes).toBe(999);
   });
 });
 
-describe("speedRanks", () => {
-  it("ranks the timed lanes from fastest to slowest", () => {
-    const lanes = lanesFor(results, 0);
-    const ranks = speedRanks(lanes);
-    const ordered = [...ranks.entries()].sort((a, b) => a[1] - b[1]).map(([k]) => k);
-    const times = ordered.map((k) => lanes.find((l) => l.key === k)!.us);
-    expect(ordered).toHaveLength(3);
-    expect(times).toEqual([...times].sort((a, b) => a - b));
-  });
-
-  it("does not rank network or skipped phases", () => {
-    expect(speedRanks(lanesFor(results, 1)).size).toBe(0);
-  });
-});
-
-describe("soFar", () => {
-  it("is zero before the first phase finishes", () => {
-    soFar(results, 0, false).forEach((t) => {
-      expect(t.us).toBe(0);
-      expect(t.bytes).toBe(0);
-    });
-  });
-
-  it("after the last phase equals the full run's bytes", () => {
-    soFar(results, LAST_PHASE, true).forEach((t, i) => {
-      expect(t.bytes).toBe(results[i].totalBytes);
-    });
-  });
-
-  it("only grows as phases finish", () => {
-    let prev = soFar(results, 0, false);
-    for (let p = 0; p < PHASE_COUNT; p++) {
-      const now = soFar(results, p, true);
-      now.forEach((t, i) => {
-        expect(t.us).not.toBeNull();
-        expect(t.us!).toBeGreaterThanOrEqual(prev[i].us!);
-        expect(t.bytes).toBeGreaterThanOrEqual(prev[i].bytes);
-      });
-      prev = now;
-    }
-  });
-});
-
-describe("a real Send before the benchmark has run (no timings)", () => {
-  const untimed = () => Promise.all((["ML-KEM-512", "ML-KEM-768", "X25519"] as const).map((m) => runExchange(m, MSG)));
-
-  it("real results really have no timings yet", async () => {
-    (await untimed()).forEach((r) => expect(Object.keys(r.timings)).toHaveLength(0));
-  });
-
-  it("timed steps are marked 'not measured', not shown as 0 ms", async () => {
-    const real = await untimed();
-    lanesFor(real, 0).forEach((l) => {
-      expect(l.kind).toBe("op");
-      expect(l.timed).toBe(false);
-    });
-  });
-
-  it("no '1st fastest' ranking without real times", async () => {
-    expect(speedRanks(lanesFor(await untimed(), 0)).size).toBe(0);
-  });
-
-  it("'so far' shows bytes but no time, even before the first phase ends", async () => {
-    const real = await untimed();
-    soFar(real, 0, false).forEach((t) => expect(t.us).toBeNull());
-    soFar(real, LAST_PHASE, true).forEach((t, i) => {
-      expect(t.us).toBeNull();
-      expect(t.bytes).toBe(real[i].totalBytes);
-    });
-  });
-
-  it("once timings arrive, times and ranks appear", () => {
-    expect(lanesFor(results, 0).every((l) => l.timed)).toBe(true);
-    expect(speedRanks(lanesFor(results, 0)).size).toBe(3);
-    expect(soFar(results, 0, true).every((t) => t.us !== null)).toBe(true);
-  });
-});
-
-describe("delivered", () => {
-  it("is true only when the tag is valid and the message matches", () => {
-    const ok = makeFakeResult("ML-KEM-768", MSG);
-    expect(delivered(ok)).toBe(true);
-    expect(delivered({ ...ok, correct: { ...ok.correct, tagValid: false } })).toBe(false);
-    expect(delivered({ ...ok, correct: { ...ok.correct, plaintextMatches: false } })).toBe(false);
-  });
-});
-
-describe("the animation matches the step panel", () => {
-  const bytesIn = (steps: ReturnType<typeof buildSteps>, match: (label: string) => boolean) =>
-    steps.flatMap((s) => s.sent).filter((t) => match(t.label)).reduce((a, t) => a + t.bytes, 0);
-
-  it.each(["ML-KEM-512", "ML-KEM-768", "X25519"] as const)("%s: same bytes in both views", async (method) => {
+describe("works with the real runExchange output", () => {
+  it.each(["ML-KEM-512", "ML-KEM-768", "X25519"] as const)("%s: sizes and raw bytes are real", async (method) => {
     const real = await runExchange(method, MSG);
-    const steps = buildSteps(real);
-    const lane = (p: number) => lanesFor([real], p)[0];
+    const size = EXPECTED_SIZES[method];
+    const kem = method !== "X25519";
 
-    expect(lane(1).bytes).toBe(bytesIn(steps, (l) => l.endsWith("public key")));
-    expect(lane(LAST_PHASE).bytes).toBe(bytesIn(steps, (l) => l.startsWith("AES-GCM")));
-    if (method !== "X25519") expect(lane(3).bytes).toBe(bytesIn(steps, (l) => l === "ML-KEM ciphertext"));
+    expect(sceneFor(real, 1, MSG).packets.reduce((a, p) => a + p.bytes, 0)).toBe(kem ? size.pk : size.pk * 2);
+    if (kem) expect(sceneFor(real, 3, MSG).packets[0].bytes).toBe(size.ct);
+    expect(sceneFor(real, LAST_STEP, MSG).packets[0].bytes).toBe(SEALED);
+
+    const pub = rawValue(real, "pub", MSG);
+    expect(pub.parts.map((p) => p.who)).toEqual(kem ? ["Alice"] : ["Bob", "Alice"]);
+    expect(pub.bytes).toBe(kem ? size.pk : size.pk * 2);
+    expect(rawValue(real, "mail", MSG).bytes).toBe(SEALED);
+    if (kem) expect(rawValue(real, "lock", MSG).parts[0].hex).toHaveLength(size.ct! * 2);
+  });
+});
+
+describe("raw values", () => {
+  const r = makeFakeResult("ML-KEM-768", MSG);
+
+  it("never shows bytes for the private key or the shared secret (they are not sent)", () => {
+    expect(rawValue(r, "priv", MSG)).toMatchObject({ bytes: 2400, parts: [] });
+    expect(rawValue(r, "sec", MSG)).toMatchObject({ bytes: 32, parts: [] });
   });
 
-  it.each(["ML-KEM-512", "ML-KEM-768", "X25519"] as const)("%s: same story, step by step", async (method) => {
-    const steps = buildSteps(await runExchange(method, MSG));
-    const lanes = [0, 1, 2, 3, 4].map((p) => lanesFor([makeFakeResult(method, MSG)], p)[0]);
-    if (method === "X25519") {
-      expect(steps[0].text).toMatch(/each generate/);
-      expect(lanes[0].caption).toMatch(/each make a key pair/);
-      expect(lanes[3].kind).toBe("skip");
-    } else {
-      expect(steps[0].who).toBe("Alice");
-      expect(lanes[0].caption).toMatch(/^Alice makes/);
-      expect(steps[2].who).toBe("Bob");
-      expect(lanes[2].caption).toMatch(/^Bob creates/);
-      expect(steps[3].who).toBe("Alice");
-      expect(lanes[4].caption).toMatch(/^Alice opens/);
-    }
+  it("previews long values as first 12 … last 4 bytes", () => {
+    const hex = Array.from({ length: 40 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
+    expect(hexPreview(hex)).toEqual({ head: "00 01 02 03 04 05 06 07 08 09 0a 0b", skipped: 24, tail: "24 25 26 27" });
+    expect(hexPreview("a1b2")).toEqual({ head: "a1 b2", skipped: 0, tail: "" });
+  });
+});
+
+describe("helpers", () => {
+  it("packets grow with their size", () => {
+    expect(packetWidth(0)).toBe(150);
+    expect(packetWidth(1184)).toBe(260);
+    expect(packetWidth(32)).toBeLessThan(packetWidth(800));
+  });
+
+  it("cuts long messages for the bubbles", () => {
+    expect(shortMessage("Hello Alice!")).toBe("Hello Alice!");
+    expect(shortMessage(MSG)).toHaveLength(22);
   });
 });
