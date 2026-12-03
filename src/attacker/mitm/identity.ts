@@ -18,3 +18,13 @@ export function verifyPublicKey(
 ): boolean {
     return ml_dsa65.verify(signature, exchangePublicKey, aliceVerifyKey);
 }
+
+function size(value: number | undefined, name: string): number {
+    if (value === undefined) throw new Error(`ML-DSA-65 ${name} length is not exposed by the library`);
+    return value;
+}
+
+export const ML_DSA_SIZES = {
+    publicKey: size(ml_dsa65.lengths.publicKey, "public key"),
+    signature: size(ml_dsa65.lengths.signature, "signature"),
+} as const;

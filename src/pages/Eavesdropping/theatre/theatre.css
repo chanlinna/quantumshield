@@ -1,0 +1,135 @@
+.at-title {
+  font-size: 18px;
+  max-width: 60ch;
+  line-height: 1.35;
+}
+
+.at-dots .lx-dot-label {
+  font-size: 11px;
+}
+
+.at-lane {
+  padding-bottom: 12px;
+}
+
+.at-eve {
+  position: absolute;
+  top: 18px;
+  left: calc(50% - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
+}
+
+.at-eve span {
+  font-size: 12px;
+  font-weight: 700;
+  background: #fff;
+  padding: 1px 8px;
+  border-radius: 8px;
+  color: var(--lx-eve-text);
+}
+
+.lx-person.is-active svg,
+.at-eve.is-active svg {
+  outline: 3px solid #8fb0ff;
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.at-eve.is-active svg {
+  outline-color: var(--eve);
+}
+
+.at-packet {
+  z-index: 2;
+}
+
+.at-packet-hex {
+  font-weight: 500;
+  color: #5b6573;
+}
+
+.at-packet.is-tampered .lx-prop-label {
+  color: #9b1c1c;
+}
+
+.at-packet-flag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: #c0392b;
+  padding: 0 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.at-evidence {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f5f8ff;
+  font-size: 14px;
+}
+
+.at-evidence dl {
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 4px;
+}
+
+.at-evidence dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fff;
+  border-left: 4px solid #c3c8d0;
+}
+
+.at-evidence dl > div.is-good {
+  border-left-color: var(--ok);
+}
+
+.at-evidence dl > div.is-bad {
+  border-left-color: var(--fail);
+}
+
+.at-evidence dt {
+  color: #3a4250;
+}
+
+.at-evidence dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.at-banner {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.at-banner.is-bad {
+  background: #fdecec;
+  color: #7a1212;
+}
+
+.at-banner.is-good {
+  background: #e8f6ee;
+  color: #14532d;
+}
+
+@media (max-width: 640px) {
+  .at-eve svg {
+    width: 48px;
+    height: 48px;
+  }
+  .at-eve {
+    left: calc(50% - 24px);
+  }
+}

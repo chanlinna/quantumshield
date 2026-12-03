@@ -1,8 +1,24 @@
 import type { MethodName } from "../shared/types";
 
-export type AttackName = 'eavesdropping' | 'mitm' | 'tampering' | 'replay';
-export type Actor = 'Alice' | 'Bob' | 'Eve';
-export type AttackStep = { actor: Actor, text: string, ok?: boolean };
+export type AttackName = "eavesdropping" | "mitm" | "tampering" | "replay";
+export type Actor = "Alice" | "Bob" | "Eve";
+
+export type PacketKind = "publicKey" | "ciphertext" | "message" | "signature";
+export type Packet = { label: string; kind: PacketKind; bytes: number; hex: string };
+
+export type Evidence = {
+    label: string;
+    value: string;
+    ok?: boolean;
+};
+
+export type AttackStep = {
+    actor: Actor;
+    text: string;
+    ok?: boolean;
+    move?: { from: Actor; to: Actor; packet: Packet; tampered?: boolean };
+    evidence?: Evidence[];
+};
 
 export type AttackOutcome = {
     attack: AttackName;
@@ -10,5 +26,6 @@ export type AttackOutcome = {
     defence: string;
     attackSucceeded: boolean;
     summary: string;
-    steps: AttackStep[]
+    steps: AttackStep[];
+    recovered?: string;
 };
