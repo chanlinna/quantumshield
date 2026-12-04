@@ -151,10 +151,71 @@
   color: var(--tb-muted);
 }
 
+/* What "Run all tests" is doing now */
+.tb-prog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+  margin: -12px 0 18px !important;
+  font-size: 13.5px;
+  color: var(--tb-muted);
+}
+
+.tb-prog span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.tb-prog-done {
+  font-weight: 600;
+  color: var(--tb-ok);
+}
+
+.tb-prog-now {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tb-prog-total {
+  font-weight: 700;
+  color: var(--tb-ok);
+}
+
+.tb-prog-warn {
+  flex-basis: 100%;
+  font-weight: 600;
+  color: var(--tb-sim);
+}
+
+.tb-spin {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #c9d3f5;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: tb-spin 0.8s linear infinite;
+}
+
+@keyframes tb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-spin {
+    animation: none;
+  }
+}
+
 /* The five test cards */
 .tb-crit {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tb-cols, 5), minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 14px;
 }
@@ -191,6 +252,18 @@
 
 .tb-card .tb-dim {
   color: #9aa1ad;
+}
+
+.tb-card small {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tb-muted);
+}
+
+.tb-card small.tb-card-ok {
+  color: var(--tb-ok);
 }
 
 /* The panel for the selected test */
@@ -467,4 +540,52 @@
   .tb-setup-sub {
     text-align: left;
   }
+}
+
+/* Correctness: the 100-run line inside each block */
+.tb-res-runs {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Performance: the benchmark while it runs, and the actions after */
+.tb-measuring {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--tb-muted);
+}
+
+.tb-measuring b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-pbar {
+  flex: 1;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  background: #e6e8ec;
+  overflow: hidden;
+}
+
+.tb-pbar::-webkit-progress-bar {
+  background: #e6e8ec;
+}
+
+.tb-pbar::-webkit-progress-value {
+  background: var(--blue);
+}
+
+.tb-pbar::-moz-progress-bar {
+  background: var(--blue);
+}
+
+.tb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
 }

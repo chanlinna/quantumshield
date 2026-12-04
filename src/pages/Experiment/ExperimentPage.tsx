@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { runCorrectnessExperiment } from "../../crypto/correctness";
 import { METHODS } from "../../shared/constants";
 import type { MethodName } from "../../shared/types";
@@ -9,7 +9,7 @@ import { NO_EVE, runEveAttack, TARGET_NAMES, type EveSetup } from "./eveAttack";
 import { byteLength, timingsForLastSend, type LastSend } from "./lastSend";
 import { runAll, type MethodState } from "./runAll";
 import { runBenchmark, withTimings } from "./runBenchmark";
-import { datasetTimings, TEAM_DATASETS } from "./teamDataset";
+import RunProgress, { type RunStage } from "./RunProgress";
 import {
   CorrectnessPanel,
   LimitationsPanel,
@@ -17,7 +17,6 @@ import {
   PerformancePanel,
   SecurityPanel,
   type AttackState,
-  type PerfSource,
   type TestsState,
 } from "./TestPanels";
 import {
@@ -26,10 +25,13 @@ import {
   limitationsShort,
   overheadShort,
   performanceShort,
+  runsPercent,
+  runsShort,
   SECURITY,
   securityShort,
   TESTS,
   testUsesEve,
+  visibleTests,
 } from "./testBench";
 import "./testBench.css";
 
@@ -60,7 +62,7 @@ function setupHint(setup: EveSetup): string {
 }
 
 export default function ExperimentPage() {
-  const { setResults } = useRun();
+  const { setResults, setAttack: setRunAttack } = useRun();
 
   const [message, setMessage] = useState("Hello Alice!");
   const [eveSetup, setEveSetup] = useState<EveSetup>(NO_EVE);
@@ -71,9 +73,9 @@ export default function ExperimentPage() {
 
   // What the last "Run all tests" used. Changing the inputs afterwards does not change the shown results.
   const [ran, setRan] = useState<{ message: string; eve: EveSetup } | null>(null);
-  const [running, setRunning] = useState<string | null>(null); // the step that is running now
+  const [step, setStep] = useState<number | null>(null); // which part of the run is going now (0–3)
+  const [seconds, setSeconds] = useState<number | null>(null); // how long the last full run took
   const [tab, setTab] = useState(0);
-  const [perfSourceId, setPerfSourceId] = useState("chrome");
 
   const [lastSent, setLastSent] = useState<LastSend | null>(null);
   const lastSentRef = useRef<LastSend | null>(null);
@@ -94,6 +96,7 @@ export default function ExperimentPage() {
   }
 
   async function runAttack(setup: EveSetup, sentMessage: string) {
+    setRunAttack(setup.mode === "off" ? null : { eve: setup, eveResult: null });
     if (setup.mode === "off") {
       setAttack({ status: "idle" });
       return;
@@ -102,6 +105,7 @@ export default function ExperimentPage() {
     try {
       const result = await runEveAttack(setup, sentMessage);
       setAttack(result ? { status: "done", result } : { status: "idle" });
+      setRunAttack({ eve: setup, eveResult: result });
     } catch (error) {
       setAttack({ status: "error", message: error instanceof Error ? error.message : String(error) });
     }
@@ -131,7 +135,6 @@ export default function ExperimentPage() {
     const latest = lastSentRef.current;
     if (outcome.status === "done" && latest && latest.bytes === outcome.messageBytes) {
       setResults(latest.results.map((r) => withTimings(r, outcome.byMethod)));
-      setPerfSourceId("browser");
     }
   }
 
@@ -145,15 +148,19 @@ export default function ExperimentPage() {
     if (setup.mode === "listen" || setup.mode === "tamper") setTab(SECURITY);
     else if (setup.mode !== "off") setTab(LIMITATIONS);
 
-    setRunning("Sending the message");
+    const start = performance.now();
+    setSeconds(null);
+    setStep(0);
     await sendMessage(sentMessage);
-    setRunning("Running Eve's attack");
+    setStep(1);
     await runAttack(setup, sentMessage);
-    setRunning("Running 100 repeated runs");
+    setStep(2);
     await runTests(sentMessage);
-    setRunning("Measuring performance");
+    setStep(3);
+    setTab((t) => (t === 0 ? 1 : t)); // show the benchmark while it runs
     await handleRunBenchmark();
-    setRunning(null);
+    setStep(null);
+    setSeconds((performance.now() - start) / 1000);
   }
 
   const results = METHODS.flatMap((method) => {
@@ -161,37 +168,20 @@ export default function ExperimentPage() {
     return result ? [withTimings(result, liveTimings)] : [];
   });
   const failed = METHODS.filter((method) => methods[method].status === "error");
-  const sentBytes = lastSent?.bytes ?? byteLength(message);
-
-  // Performance can show this browser's benchmark or one of the team's committed datasets.
-  const perfSources: PerfSource[] = [
-    ...(benchmark.status === "done"
-      ? [
-          {
-            id: "browser",
-            label: "This browser",
-            tag: "browser" as const,
-            byMethod: liveTimings,
-            note: `Median of 30 samples, this browser, ${benchmark.messageBytes}-byte message.`,
-          },
-        ]
-      : []),
-    ...TEAM_DATASETS.map((d) => {
-      const { byMethod, sizeUsed } = datasetTimings(d.rows, sentBytes);
-      return {
-        id: d.id,
-        label: `Team dataset · ${d.browser}`,
-        tag: "data" as const,
-        byMethod,
-        note: `Median of 30 samples, ${d.browser} on a ${d.machine}, ${sizeUsed}-byte message, ${d.date}.`,
-      };
-    }),
-  ];
 
   const eve = ran?.eve ?? NO_EVE;
   const eveResult = attack.status === "done" ? attack.result : null;
+  const shown = visibleTests(ran ? eve : eveSetup);
+  const active = tab < shown ? tab : 0;
+  const runsPct = runsPercent(tests.progress);
+  const benchPct =
+    benchmark.status === "running" && benchmark.progress
+      ? Math.round((benchmark.progress.done / benchmark.progress.total) * 100)
+      : 0;
+  const stage: RunStage | null =
+    step !== null ? { step, runsPct, benchPct } : seconds !== null ? { done: true, seconds } : null;
 
-  function cardValue(test: number): { text: string; dim: boolean } {
+  function cardValue(test: number): { text: string; dim: boolean; sub?: string; ok?: boolean } {
     if (!ran) return { text: "—", dim: true };
     if (!testUsesEve(test, eve)) return { text: eve.mode === "off" ? "Eve off" : "Not tested", dim: true };
     if (test === SECURITY || test === LIMITATIONS) {
@@ -199,10 +189,21 @@ export default function ExperimentPage() {
       return { text: test === SECURITY ? securityShort(eveResult, eve) : limitationsShort(eveResult), dim: false };
     }
     if (results.length === 0) return { text: failed.length > 0 ? "Failed" : "Running…", dim: true };
-    if (test === 0) return { text: correctnessShort(results), dim: false };
+    if (test === 0) {
+      const text = correctnessShort(results);
+      if (tests.summaries) {
+        const sub = runsShort(tests.summaries);
+        return { text, dim: false, sub, ok: sub.endsWith("✓") };
+      }
+      if (tests.status === "running") return { text, dim: false, sub: `100-run check ${runsPct}%` };
+      if (tests.status === "error") return { text, dim: false, sub: "100-run check failed" };
+      return { text, dim: false, sub: "100-run check next" };
+    }
     if (test === 1) {
-      const source = perfSources.find((s) => s.id === perfSourceId) ?? perfSources[0];
-      return { text: performanceShort(source.byMethod) ?? "Measuring…", dim: false };
+      if (benchmark.status === "running") return { text: `Measuring ${benchPct}%`, dim: true };
+      if (benchmark.status === "done") return { text: performanceShort(benchmark.byMethod) ?? "—", dim: false };
+      if (benchmark.status === "error") return { text: "Error", dim: true };
+      return { text: benchmark.status === "waiting" ? "Not available" : "Waiting", dim: true };
     }
     return { text: overheadShort(results) ?? "—", dim: false };
   }
@@ -215,18 +216,18 @@ export default function ExperimentPage() {
         </p>
       );
     }
-    if (!testUsesEve(tab, eve)) {
-      const pick = tab === SECURITY ? "Eavesdropping or Tampering" : "Man-in-the-middle or Replay";
+    if (!testUsesEve(active, eve)) {
+      const pick = active === SECURITY ? "Eavesdropping or Tampering" : "Man-in-the-middle or Replay";
       return (
         <p className="tb-empty">
           This test needs an attacker. Pick <b>{pick}</b> under Eve, then run again.
         </p>
       );
     }
-    if (tab === SECURITY || tab === LIMITATIONS) {
+    if (active === SECURITY || active === LIMITATIONS) {
       if (attack.status === "error") return <p className="error-text" role="alert">Eve's attack failed: {attack.message}</p>;
       if (!eveResult) return <p className="tb-empty">Running Eve's attack…</p>;
-      return tab === SECURITY ? (
+      return active === SECURITY ? (
         <SecurityPanel eve={eveResult} setup={eve} results={results} />
       ) : (
         <LimitationsPanel eve={eveResult} setup={eve} message={ran.message} />
@@ -241,20 +242,11 @@ export default function ExperimentPage() {
         <p className="tb-empty">Sending the message…</p>
       );
     }
-    if (tab === 0) {
+    if (active === 0) {
       return <CorrectnessPanel results={results} failed={failed} message={ran.message} methods={methods} tests={tests} />;
     }
-    if (tab === 1) {
-      return (
-        <PerformancePanel
-          sources={perfSources}
-          sourceId={perfSourceId}
-          onSource={setPerfSourceId}
-          benchmark={benchmark}
-          onRerun={handleRunBenchmark}
-          lastSentBytes={lastSent?.bytes ?? null}
-        />
-      );
+    if (active === 1) {
+      return <PerformancePanel benchmark={benchmark} results={results} onRerun={handleRunBenchmark} />;
     }
     return <OverheadPanel results={results} />;
   }
@@ -266,29 +258,26 @@ export default function ExperimentPage() {
           <label htmlFor="message">Message from Bob to Alice</label>
           <input id="message" value={message} autoComplete="off" onChange={(e) => setMessage(e.target.value)} />
         </div>
-        <button type="button" className="btn btn-primary" onClick={handleRunAll} disabled={running !== null}>
-          {running ? "Running…" : ran ? "Run again" : "Run all tests"}
+        <button type="button" className="btn btn-primary" onClick={handleRunAll} disabled={step !== null}>
+          {step === 3 ? `Measuring · ${benchPct}%` : step !== null ? `Running · ${step + 1} of 4` : ran ? "Run again" : "Run all tests"}
         </button>
       </div>
 
       <EvePicker setup={eveSetup} onChange={setEveSetup} />
-      <p className="tb-runhint" role="status" aria-live="polite">
-        {running
-          ? `${running}…`
-          : eveSetup.mode === "off"
-            ? setupHint(eveSetup)
-            : `${setupHint(eveSetup)} Tests 1–3 always use a clean run.`}
+      <p className="tb-runhint">
+        {eveSetup.mode === "off" ? setupHint(eveSetup) : `${setupHint(eveSetup)} Tests 1–3 always use a clean run.`}
       </p>
+      {stage && <RunProgress stage={stage} eveOff={eve.mode === "off"} />}
 
-      <div className="tb-crit" role="tablist" aria-label="Tests">
-        {TESTS.map((label, i) => {
+      <div className="tb-crit" role="tablist" aria-label="Tests" style={{ "--tb-cols": shown } as CSSProperties}>
+        {TESTS.slice(0, shown).map((label, i) => {
           const value = cardValue(i);
           return (
             <button
               key={label}
               type="button"
               role="tab"
-              aria-selected={tab === i}
+              aria-selected={active === i}
               className="tb-card"
               onClick={() => setTab(i)}
             >
@@ -296,12 +285,13 @@ export default function ExperimentPage() {
                 {i + 1}. {label}
               </span>
               <b className={value.dim ? "tb-dim" : undefined}>{value.text}</b>
+              {value.sub && <small className={value.ok ? "tb-card-ok" : undefined}>{value.sub}</small>}
             </button>
           );
         })}
       </div>
 
-      <section className="tb-panel" role="tabpanel" aria-label={TESTS[tab]}>
+      <section className="tb-panel" role="tabpanel" aria-label={TESTS[active]}>
         {panel()}
       </section>
     </section>

@@ -4,7 +4,7 @@ import { mlkemDecapsulate, mlkemEncapsulate, mlkemKeygen } from "../crypto/mlkem
 import { x25519Keygen, x25519SharedSecret } from "../crypto/x25519/x25519";
 import { EXPECTED_SIZES, METHODS } from "../shared/constants";
 import type { MethodName, MethodResult, Timing } from "../shared/types";
-import { benchmark, benchmarkAsync } from "./benchmark";
+import { benchmarkAsync, benchmarkSamplesYielding, summarize } from "./benchmark";
 
 /* ───────────── Settings ───────────── */
 
@@ -46,7 +46,8 @@ export async function measureMethod(
   onStep?: (operation: string) => void,
 ): Promise<Record<string, Timing>> {
   const { runs, batch, warmup } = settings;
-  const sync = (op: () => unknown) => benchmark(op, runs, batch, warmup);
+  // Synchronous steps yield between batches so clicks still work while the benchmark runs.
+  const sync = async (op: () => unknown) => summarize(await benchmarkSamplesYielding(op, runs, batch, warmup));
   const async = (op: () => Promise<unknown>) => benchmarkAsync(op, runs, batch, warmup);
 
   let secret: Uint8Array;

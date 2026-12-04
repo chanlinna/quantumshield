@@ -44,6 +44,35 @@ export async function runAttack(method: MethodName, attack: Attack, message: str
 
 /* ───────────── Labels ───────────── */
 
+/** Every attack the visual can show, grouped as in the Eve picker, for the menu in its header. */
+export const ATTACK_CHOICES: { group: string; options: { label: string; attack?: Attack }[] }[] = [
+  { group: "", options: [{ label: "No attack" }, { label: "Eavesdropping", attack: { kind: "eavesdropping" } }] },
+  {
+    group: "Tampering",
+    options: (["ciphertext", "tag", "iv", "key-exchange"] as const).map((target) => ({
+      label: `Tampering · ${{ ciphertext: "ciphertext", tag: "authentication tag", iv: "nonce", "key-exchange": "key exchange value" }[target]}`,
+      attack: { kind: "tampering", target },
+    })),
+  },
+  {
+    group: "Man-in-the-middle",
+    options: [false, true].map((defended) => ({
+      label: `Man-in-the-middle · ${defended ? "ML-DSA signature on" : "no defence"}`,
+      attack: { kind: "mitm", defended },
+    })),
+  },
+  {
+    group: "Replay",
+    options: [false, true].map((defended) => ({
+      label: `Replay · ${defended ? "sequence number on" : "no defence"}`,
+      attack: { kind: "replay", defended },
+    })),
+  },
+];
+
+/** A stable key for an attack, so two attacks can be compared and used as a menu value. */
+export const attackKey = (a?: Attack) => JSON.stringify(a ?? null);
+
 export function attackLabel(a?: Attack): string {
   if (!a) return "No attack";
   switch (a.kind) {

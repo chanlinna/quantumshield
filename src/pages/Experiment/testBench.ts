@@ -1,3 +1,4 @@
+import type { CorrectnessProgress, CorrectnessSummary } from "../../crypto/correctness";
 import { METHODS } from "../../shared/constants";
 import type { MethodName, MethodResult } from "../../shared/types";
 import { allCorrect } from "./comparison";
@@ -10,6 +11,12 @@ import type { BenchmarkTimings } from "./runBenchmark";
 export const TESTS = ["Correctness", "Performance", "Overhead", "Security", "Limitations"] as const;
 export const SECURITY = 3;
 export const LIMITATIONS = 4;
+
+/** With Eve off, only the first three tests have something to show. */
+export const visibleTests = (setup: EveSetup) => (setup.mode === "off" ? 3 : TESTS.length);
+
+/** The four parts of "Run all tests", in order. */
+export const RUN_STEPS = ["Send your message", "Eve's attack", "100 repeated runs (reliability)", "Speed benchmark on this device"] as const;
 
 /** Security needs Eavesdropping or Tampering; Limitations needs MITM or Replay. */
 export function testUsesEve(test: number, setup: EveSetup): boolean {
@@ -28,7 +35,27 @@ export const formatMs = (us: number) => `${(us / 1000).toFixed(2)} ms`;
 /* ───── 1. Correctness ───── */
 
 export function correctnessShort(results: MethodResult[]): string {
-  return `${results.filter(allCorrect).length} / ${METHODS.length} pass`;
+  return `${results.filter(allCorrect).length} / ${METHODS.length} delivered`;
+}
+
+/** A method passes a repeated run when everything matched and the changed message was rejected. */
+export const passedRuns = (s: CorrectnessSummary) =>
+  Math.min(s.secretsMatched, s.tagsValid, s.plaintextMatched, s.tamperRejected);
+
+export const allRunsPassed = (s: CorrectnessSummary) => passedRuns(s) === s.runs && s.errors === 0;
+
+/** How far the 100-run test is, 0–100, over all three methods. */
+export function runsPercent(progress: CorrectnessProgress | null): number {
+  if (!progress) return 0;
+  const before = METHODS.indexOf(progress.method);
+  return Math.round(((before * progress.total + progress.completed) / (METHODS.length * progress.total)) * 100);
+}
+
+/** Small line under the Correctness card. */
+export function runsShort(summaries: CorrectnessSummary[]): string {
+  const passed = summaries.reduce((a, s) => a + (s.errors === 0 ? passedRuns(s) : 0), 0);
+  const total = summaries.reduce((a, s) => a + s.runs, 0);
+  return `${passed} / ${total} runs ${passed === total ? "✓" : "✗"}`;
 }
 
 export function correctnessAnswer(results: MethodResult[], failed: MethodName[], message: string): string {
@@ -50,7 +77,7 @@ function pair(byMethod: BenchmarkTimings) {
 
 export function performanceShort(byMethod: BenchmarkTimings): string | null {
   const p = pair(byMethod);
-  return p ? `${(p.kem / 1000).toFixed(2)} vs ${(p.classic / 1000).toFixed(2)} ms` : null;
+  return p ? `${(p.kem / p.classic).toFixed(2)}× of X25519` : null;
 }
 
 export function performanceAnswer(byMethod: BenchmarkTimings): string | null {

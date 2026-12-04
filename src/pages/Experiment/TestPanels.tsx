@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { capturedBytes, eveCapture, encodeFrame, ML_DSA_SIZES } from "../../attacker";
+import { DEFAULT_SETTINGS, environment, sizeRow, toCsv, type Dataset } from "../../benchmark/runExperiments";
 import type { CorrectnessProgress, CorrectnessSummary } from "../../crypto/correctness";
 import { EXPECTED_SIZES, METHODS } from "../../shared/constants";
 import type { MethodName, MethodResult } from "../../shared/types";
-import BenchmarkSection, { type BenchmarkState } from "./BenchmarkSection";
+import type { BenchmarkState } from "./BenchmarkSection";
 import { allCorrect, formatBytes } from "./comparison";
 import CorrectnessTable from "./CorrectnessTable";
 import DataBreakdown from "./DataBreakdown";
@@ -14,12 +15,14 @@ import MethodCard from "./MethodCard";
 import type { MethodState } from "./runAll";
 import type { BenchmarkTimings } from "./runBenchmark";
 import {
+  allRunsPassed,
   attackWorked,
   caught,
   correctnessAnswer,
   formatMs,
   limitationsAnswer,
   overheadAnswer,
+  passedRuns,
   performanceAnswer,
   readable,
   securityAnswer,
@@ -43,7 +46,7 @@ type Tag = "real" | "data" | "browser" | "sim";
 const TAG_TEXT: Record<Tag, string> = {
   real: "Real crypto",
   data: "Our dataset",
-  browser: "This browser",
+  browser: "Measured on this device",
   sim: "Simulated quantum",
 };
 
@@ -135,6 +138,17 @@ export function CorrectnessPanel({
     if (bytes === undefined || expected === undefined) return "—";
     return `${bytes === expected ? "✓" : "✗"} ${formatBytes(bytes)}`;
   };
+  const runsLine = (m: MethodName) => {
+    const s = tests.summaries?.find((x) => x.method === m);
+    if (s) return allRunsPassed(s) ? `✓ ${s.runs} / ${s.runs} runs` : `✗ ${passedRuns(s)} / ${s.runs} runs`;
+    if (tests.status === "error") return "Repeat check failed";
+    const p = tests.progress;
+    if (tests.status !== "running" || !p) return "Repeat check waiting";
+    const at = METHODS.indexOf(p.method), mine = METHODS.indexOf(m);
+    if (mine < at) return `Ran ${p.total} / ${p.total}`;
+    return mine === at ? `Repeating… ${p.completed} / ${p.total}` : "Repeat check waiting";
+  };
+  const allDone = tests.status === "done" && (tests.summaries ?? []).every(allRunsPassed);
   const runsCell = (m: MethodName) => {
     const s = tests.summaries?.find((x) => x.method === m);
     if (!s) return tests.status === "running" ? "Running…" : "—";
@@ -145,8 +159,12 @@ export function CorrectnessPanel({
 
   return (
     <>
-      <PanelHead question="Does each method deliver the message?" tag="real" />
-      <p className="tb-answer">{correctnessAnswer(results, failed, message)}</p>
+      <PanelHead question="Does each method deliver the message, every time?" tag="real" />
+      <p className="tb-answer">
+        {correctnessAnswer(results, failed, message)}
+        {tests.status === "running" && " Now repeating it 100 times…"}
+        {allDone && " All passed 100 out of 100 repeated runs."}
+      </p>
       <div className="tb-three">
         {METHODS.map((m) => {
           const r = byName(m);
@@ -155,7 +173,7 @@ export function CorrectnessPanel({
             <div key={m} className={ok ? "tb-res tb-ok" : "tb-res tb-bad"}>
               <span className="tb-res-method">{m}</span>
               {ok ? "✓ Delivered" : "✗ Not delivered"}
-              <small>{r?.correct.secretsMatch ? "same secret on both sides" : "secrets differ"}</small>
+              <small className="tb-res-runs">{r?.correct.secretsMatch ? runsLine(m) : "secrets differ"}</small>
             </div>
           );
         })}
@@ -211,52 +229,111 @@ export function CorrectnessPanel({
 
 /* ───── 2. Performance ───── */
 
-export type PerfSource = { id: string; label: string; note: string; byMethod: BenchmarkTimings; tag: Tag };
+/** This run's benchmark as a CSV in the same format as the team dataset files. */
+function benchmarkCsv(byMethod: BenchmarkTimings, results: MethodResult[], messageBytes: number): string {
+  const data: Dataset = {
+    settings: DEFAULT_SETTINGS,
+    timings: METHODS.flatMap((method) =>
+      Object.entries(byMethod[method]?.timings ?? {}).map(([operation, t]) => ({ method, operation, messageBytes, ...t })),
+    ),
+    sizes: results.map((r) => sizeRow(r, messageBytes)),
+  };
+  return toCsv(data, environment());
+}
+
+function download(csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `quantumshield-benchmark-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const { runs, batch, warmup } = DEFAULT_SETTINGS;
 
 export function PerformancePanel({
-  sources,
-  sourceId,
-  onSource,
   benchmark,
+  results,
   onRerun,
-  lastSentBytes,
 }: {
-  sources: PerfSource[];
-  sourceId: string;
-  onSource: (id: string) => void;
   benchmark: BenchmarkState;
+  results: MethodResult[];
   onRerun: () => void;
-  lastSentBytes: number | null;
 }) {
-  const source = sources.find((s) => s.id === sourceId) ?? sources[0];
-  const answer = performanceAnswer(source.byMethod);
+  const question = "How long does one exchange take on this device?";
+
+  if (benchmark.status === "running") {
+    const p = benchmark.progress;
+    const pct = p ? Math.round((p.done / p.total) * 100) : 0;
+    return (
+      <>
+        <PanelHead question={question} tag="real" />
+        <p className="tb-answer">Measuring on this device…</p>
+        <div className="tb-measuring">
+          <i className="tb-spin" aria-hidden="true" />
+          <b>{pct}%</b>
+          <progress className="tb-pbar" max={100} value={pct} />
+          <span>{p && p.done < p.total ? p.label : ""}</span>
+        </div>
+      </>
+    );
+  }
+  if (benchmark.status === "idle") {
+    return <p className="tb-empty">Measuring starts after the 100 repeated runs.</p>;
+  }
+  if (benchmark.status === "waiting") {
+    return <p className="tb-empty">The benchmark runner is not available yet, so there are no timings.</p>;
+  }
+  if (benchmark.status === "error") {
+    return (
+      <>
+        <p className="error-text" role="alert">
+          The speed benchmark failed: {benchmark.message} The other tests are not affected.
+        </p>
+        <button type="button" className="btn" onClick={onRerun}>
+          Measure again
+        </button>
+      </>
+    );
+  }
+
+  const answer = performanceAnswer(benchmark.byMethod);
   const totals = METHODS.flatMap((m) => {
-    const total = source.byMethod[m]?.totalUs;
+    const total = benchmark.byMethod[m]?.totalUs;
     return total ? [{ method: m, value: total }] : [];
   });
-
   return (
     <>
-      <PanelHead question="How long does one exchange take?" tag={source.tag} />
-      <div className="tb-chipset" role="group" aria-label="Timing source">
-        {sources.map((s) => (
-          <button key={s.id} type="button" aria-pressed={s.id === source.id} onClick={() => onSource(s.id)}>
-            {s.label}
-          </button>
-        ))}
+      <PanelHead question={question} tag="browser" />
+      {answer && <p className="tb-answer">{answer}</p>}
+      <Bars values={totals} format={formatMs} />
+      {benchmark.problems.map((problem) => (
+        <p key={problem} className="error-text">
+          {problem}
+        </p>
+      ))}
+      <div className="tb-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={() => download(benchmarkCsv(benchmark.byMethod, results, benchmark.messageBytes))}
+        >
+          Download CSV
+        </button>
       </div>
-      {answer ? (
-        <>
-          <p className="tb-answer">{answer}</p>
-          <Bars values={totals} format={formatMs} />
-          <p className="tb-note">{source.note}</p>
-        </>
-      ) : (
-        <p className="tb-empty">{benchmark.status === "running" ? "Measuring in this browser…" : "No timings yet."}</p>
-      )}
       <Details>
-        {totals.length > 0 && <TimingTable byMethod={source.byMethod} />}
-        <BenchmarkSection state={benchmark} onRun={onRerun} lastSentBytes={lastSentBytes} />
+        <TimingTable byMethod={benchmark.byMethod} />
+        <p className="tb-note">
+          Each step runs {warmup} warm-up rounds, then {runs} samples of {batch} calls, and the median is kept. Measured
+          with a {benchmark.messageBytes}-byte message; about 95% of the time is the key exchange, so message length
+          barely changes it.
+        </p>
+        <div className="tb-actions">
+          <button type="button" className="btn" onClick={onRerun}>
+            Measure again
+          </button>
+        </div>
         <DatasetSection />
       </Details>
     </>

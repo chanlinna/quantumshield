@@ -49,6 +49,40 @@ export function benchmarkSamples(op: () => unknown, runs = 30, batch = 100, warm
 }
 
 /**
+ * Give the browser a moment to handle clicks and repaint. Uses a message instead of setTimeout,
+ * because browsers slow setTimeout down in hidden tabs.
+ */
+export function yieldToBrowser(): Promise<void> {
+  if (typeof MessageChannel === "undefined") return Promise.resolve();
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
+/**
+ * Same samples as `benchmarkSamples`, but yields to the browser between batches so the page stays
+ * responsive. The yield happens outside the timed part, so the timings are unchanged.
+ */
+export async function benchmarkSamplesYielding(op: () => unknown, runs = 30, batch = 100, warmup = 5): Promise<number[]> {
+  checkArgs(runs, batch, warmup);
+  for (let w = 0; w < warmup; w++) {
+    timeBatch(op, batch);
+    await yieldToBrowser();
+  }
+  const samples: number[] = [];
+  for (let r = 0; r < runs; r++) {
+    samples.push(timeBatch(op, batch));
+    await yieldToBrowser();
+  }
+  return samples;
+}
+
+/**
  * Time a synchronous `op` in microseconds: `warmup` discarded rounds, then `runs` samples,
  * each sample averaging `batch` calls.
  */

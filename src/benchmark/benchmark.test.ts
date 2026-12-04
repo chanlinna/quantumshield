@@ -4,9 +4,11 @@ import {
   benchmark,
   benchmarkAsync,
   benchmarkSamples,
+  benchmarkSamplesYielding,
   consumed,
   median,
   summarize,
+  yieldToBrowser,
 } from "./benchmark";
 
 /** Fake clock: each op call advances time by a chosen number of microseconds. */
@@ -109,5 +111,23 @@ describe("benchmarkAsync", () => {
     const timing = await benchmarkAsync(op, 10, 10, 2);
 
     expect(timing.median).toBeCloseTo(7, 6);
+  });
+});
+
+describe("benchmarkSamplesYielding", () => {
+  it("takes the same number of samples and calls as benchmarkSamples", async () => {
+    let calls = 0;
+    const samples = await benchmarkSamplesYielding(() => calls++, 4, 10, 2);
+    expect(samples).toHaveLength(4);
+    expect(calls).toBe((4 + 2) * 10);
+    expect(samples.every((s) => s >= 0)).toBe(true);
+  });
+
+  it("lets other work run between batches", async () => {
+    let otherRan = false;
+    const done = benchmarkSamplesYielding(() => 0, 3, 1, 0);
+    void yieldToBrowser().then(() => (otherRan = true));
+    await done;
+    expect(otherRan).toBe(true);
   });
 });
