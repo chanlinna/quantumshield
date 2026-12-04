@@ -5,7 +5,7 @@ import { useRun } from "../../state/RunContext";
 
 /** Header and footer as in the final mockup. "Visualise exchange" opens the last run's animation. */
 export default function Layout() {
-  const { results } = useRun();
+  const { results, attack } = useRun();
   const [visualiseOpen, setVisualiseOpen] = useState(false);
   const hasRun = results !== null && results.length > 0;
 
@@ -45,7 +45,7 @@ export default function Layout() {
         </div>
       </footer>
       {hasRun && (
-        <VisualiseDialog open={visualiseOpen} onClose={() => setVisualiseOpen(false)} results={results} />
+        <VisualiseDialog open={visualiseOpen} onClose={() => setVisualiseOpen(false)} results={results} attack={attack} />
       )}
     </div>
   );

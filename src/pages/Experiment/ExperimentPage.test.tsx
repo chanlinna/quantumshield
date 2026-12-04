@@ -42,15 +42,19 @@ describe("ExperimentPage (first render)", () => {
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Run all tests<\/button>/);
   });
 
-  it("shows the Eve picker with Off selected and the five tests", () => {
+  it("shows the Eve picker with Off selected and only the three tests that need no Eve", () => {
     expect(html).toContain("Eve on the network");
     for (const mode of ["Off", "Eavesdropping", "Tampering", "Man-in-the-middle", "Replay"]) {
       expect(html).toContain(`<span>${mode}</span>`);
     }
     expect(html).toMatch(/<input type="radio" name="eve" checked="" value="off"/);
-    for (const test of ["Correctness", "Performance", "Overhead", "Security", "Limitations"]) {
-      expect(html).toContain(test);
-    }
+    for (const test of ["Correctness", "Performance", "Overhead"]) expect(html).toContain(`. ${test}</span>`);
+    expect(html).not.toContain("Security");
+    expect(html).not.toContain("Limitations");
+  });
+
+  it("shows no run progress before the first run", () => {
+    expect(html).not.toContain("tb-prog");
   });
 });
 

@@ -22,7 +22,7 @@ const setup = (change: Partial<EveSetup>): EveSetup => ({ ...NO_EVE, ...change }
 
 describe("answers from a real exchange", () => {
   it("correctness: all three deliver the message", () => {
-    expect(correctnessShort(results)).toBe("3 / 3 pass");
+    expect(correctnessShort(results)).toBe("3 / 3 delivered");
     expect(correctnessAnswer(results, [], MESSAGE)).toBe("Yes. All 3 delivered “Hello Alice!” exactly.");
     expect(correctnessAnswer(results, [], "")).toBe("Yes. All 3 delivered the empty message exactly.");
     expect(correctnessAnswer(results.slice(0, 2), ["X25519"], MESSAGE)).toBe(
@@ -46,7 +46,7 @@ describe("answers from a real exchange", () => {
     expect(performanceAnswer({ "ML-KEM-768": t(1750), X25519: t(1050) })).toBe(
       "X25519 is faster than ML-KEM-768: 1.05 ms vs 1.75 ms.",
     );
-    expect(performanceShort({ "ML-KEM-768": t(4080), X25519: t(5980) })).toBe("4.08 vs 5.98 ms");
+    expect(performanceShort({ "ML-KEM-768": t(4080), X25519: t(5980) })).toBe("0.68× of X25519");
     expect(performanceAnswer({ X25519: t(1050) })).toBeNull();
   });
 });

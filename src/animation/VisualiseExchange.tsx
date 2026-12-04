@@ -18,7 +18,7 @@ import {
   type Packet,
   type Token,
 } from "./model/phases";
-import { addEve, attackEvidence, attackLabel, runAttack, type Attack } from "./model/attacks";
+import { ATTACK_CHOICES, addEve, attackEvidence, attackKey, runAttack, type Attack } from "./model/attacks";
 import { STEP_MS, initialLive, liveReducer } from "./model/liveReducer";
 import "./VisualExchange.css";
 
@@ -28,7 +28,7 @@ type Props = {
   /** The last run's results (runExchange), one per method. */
   results: MethodResult[];
   message: string;
-  /** Eve's attack from the input screen. Leave it out for no attack. */
+  /** Eve's attack from the input screen; the menu in the header starts on it. Leave it out for no attack. */
   attack?: Attack;
   /**
    * The attack's real outcome per method, when the page has already run it. Without it, the
@@ -44,8 +44,11 @@ export type Outcomes = Partial<Record<MethodName, AttackOutcome>>;
  * The 6-step exchange: one post-quantum lane and one X25519 lane. It starts on step 1, paused,
  * each time it mounts. Logic lives in model/.
  */
-export default function VisualiseExchange({ results, message, attack, outcomes }: Props) {
+export default function VisualiseExchange({ results, message, attack: ranAttack, outcomes: ranOutcomes }: Props) {
   const [s, dispatch] = useReducer(liveReducer, initialLive);
+  // The attack being shown. The page's outcomes only belong to the attack that was run.
+  const [attack, setAttack] = useState<Attack | undefined>(ranAttack);
+  const outcomes = attackKey(attack) === attackKey(ranAttack) ? ranOutcomes : undefined;
   const kems = results.filter((r) => isKem(r.method));
   const classic = results.find((r) => !isKem(r.method));
   const [pqName, setPqName] = useState<MethodName | undefined>(
@@ -92,7 +95,33 @@ export default function VisualiseExchange({ results, message, attack, outcomes }
             ))}
           </span>
         )}
-        <span className={`vx-attack${attack ? " is-on" : ""}`}>{attack ? `Attack: ${attackLabel(attack)}` : "No attack"}</span>
+        <label className={`vx-attack${attack ? " is-on" : ""}`}>
+          Eve
+          <select
+            value={attackKey(attack)}
+            onChange={(e) => {
+              setAttack(JSON.parse(e.target.value) ?? undefined);
+              setRaw(null);
+              dispatch({ type: "go", step: 0 });
+            }}
+          >
+            {ATTACK_CHOICES.map(({ group, options }) => {
+              const items = options.map((o) => (
+                <option key={o.label} value={attackKey(o.attack)}>
+                  {o.label}
+                  {attackKey(o.attack) === attackKey(ranAttack) ? " (your run)" : ""}
+                </option>
+              ));
+              return group ? (
+                <optgroup key={group} label={group}>
+                  {items}
+                </optgroup>
+              ) : (
+                items
+              );
+            })}
+          </select>
+        </label>
       </div>
 
       <ol className="vx-steps" aria-label="Steps">

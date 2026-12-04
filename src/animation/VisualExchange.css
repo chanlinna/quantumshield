@@ -71,6 +71,24 @@
   background: var(--vx-eve-soft);
   color: var(--vx-eve-text);
 }
+.vx-attack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.vx-attack select {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.vx-attack select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 
 /* Progress */
 .vx-steps {
