@@ -1,8 +1,6 @@
 import { EXPECTED_SIZES } from "../../shared/constants";
 import type { MethodName, MethodResult } from "../../shared/types";
 
-/* ───────────── The 6 steps ───────────── */
-
 export const STEPS = [
   "Make keys",
   "Share public key",
@@ -16,8 +14,6 @@ export const STEP_COUNT = STEPS.length;
 /** Steps are 1–6 on screen and 0–5 in code. */
 export const LAST_STEP = STEP_COUNT - 1;
 
-/* ───────────── Items Bob and Alice make, send and hold ───────────── */
-
 export type ItemKey = "priv" | "pub" | "lock" | "sec" | "mail";
 
 export const ITEMS: Record<ItemKey, { name: string; icon: "key" | "open" | "lock" | "mail"; bg: string; fg: string; packet?: string }> = {
@@ -28,59 +24,44 @@ export const ITEMS: Record<ItemKey, { name: string; icon: "key" | "open" | "lock
   mail: { name: "message", icon: "mail", bg: "#E7F5EC", fg: "#18794E", packet: "#18794E" },
 };
 
-/** Line text: plain words, a bold verb, or an item chip. */
 export type Token = string | { verb: string } | { item: ItemKey; extra?: string };
-/** Something a person holds. `isNew` makes it pop in: "made" early, "received" after the packet lands. */
 export type Held = { item: ItemKey; isNew?: "made" | "received"; extra?: string };
-/**
- * How a packet moves. copy = flies across while Eve takes a copy; hit = Eve changes it on the way;
- * mitm = Eve catches it and sends her own; replay = Eve sends her old copy again.
- */
+/** copy: Eve copies it · hit: Eve changes it · mitm: Eve swaps it · replay: Eve resends it. */
 export type PacketFx = "plain" | "copy" | "hit" | "mitm" | "replay";
 export type Packet = {
   item: ItemKey;
   dir: "right" | "left";
   bytes: number;
   fx: PacketFx;
-  /** Rejected on arrival: fades out instead of landing. */
   drop?: boolean;
   label?: string;
 };
-/** ok = good for Bob and Alice (green). late = shown after a replayed copy arrives. */
 export type Bubble = { text: string; ok: boolean; late?: boolean };
 
 export type Scene = {
   line: Token[];
-  /** The line is a quiet "nothing happens" note. */
   quiet: boolean;
   packets: Packet[];
   bob: Held[];
   alice: Held[];
   active: { bob: boolean; alice: boolean };
-  /** Eve is drawn only when an attack is chosen. */
   eve: boolean;
   eveNote: string;
   eveBubble?: Bubble;
   bobBubble?: Bubble;
   aliceBubble?: Bubble;
-  /** Everything Eve has copied up to and including this step. */
   eveCopied: number;
+  eveHolds: Held[];
+  eveOwn?: Held[];
 };
 
-/** The parts of a scene that come from the exchange itself, before any attack. */
-export type BaseScene = Omit<Scene, "eve" | "eveNote" | "eveCopied">;
-
-/* ───────────── Reading numbers from a MethodResult (nothing is typed in) ───────────── */
+export type BaseScene = Omit<Scene, "eve" | "eveNote" | "eveCopied" | "eveHolds">;
 
 export const isKem = (method: MethodName): boolean => method !== "X25519";
 
-/** What a transmitted item is: a public key, the ML-KEM ciphertext, or part of the sealed message. */
 export type WireKind = "publicKey" | "ciphertext" | "message";
 
-/**
- * Recognises the labels runExchange writes (src/crypto/exchange.ts):
- * "Alice public key", "Bob public key", "ML-KEM ciphertext", "AES-GCM IV", "AES-GCM ciphertext + tag".
- */
+/** Matches the labels written by runExchange in src/crypto/exchange.ts. */
 export function wireKind(label: string): WireKind | null {
   if (/public key$/i.test(label)) return "publicKey";
   if (/^ML-KEM ciphertext$/i.test(label)) return "ciphertext";
@@ -94,22 +75,16 @@ export const bytesSent = (r: MethodResult, kind: WireKind): number =>
 const keyFrom = (r: MethodResult, from: "Bob" | "Alice") =>
   r.transmitted.find((t) => wireKind(t.label) === "publicKey" && t.from === from);
 
-/** The message arrived intact: the tag was valid and Alice read exactly what Bob sent. */
 export const delivered = (r: MethodResult): boolean => r.correct.tagValid && r.correct.plaintextMatches;
 
-/** 1184 → "1,184 B" */
 export const formatBytes = (b: number): string => `${b.toLocaleString("en-US")} B`;
 
-/** Used by the attack theatre: 0.7× for tiny keys up to 1.4× for 1184 B and above. */
+/** Used by the attack theatre. */
 export const sizeScale = (bytes: number): number => 0.7 + 0.7 * Math.min(1, bytes / 1184);
 
-/** Packet length grows with its size: 150 px for nothing, 260 px at 1,184 B. */
 export const packetWidth = (bytes: number): number => Math.round(150 + Math.sqrt(bytes / 1184) * 110);
 
-/** Long messages are cut so bubbles stay on one line. */
 export const shortMessage = (m: string): string => (m.length > 22 ? `${m.slice(0, 21)}…` : m);
-
-/* ───────────── The script: what happens on each lane at each step ───────────── */
 
 export const chip = (item: ItemKey, extra?: string): Token => ({ item, extra });
 export const v = (verb: string): Token => ({ verb });
@@ -177,7 +152,6 @@ function dhScene(r: MethodResult, step: number): BaseScene {
   };
 }
 
-/** The exchange without Eve: what Bob and Alice do, and whether the message arrived. */
 export function baseScene(r: MethodResult, step: number, message: string): BaseScene {
   const s = Math.min(Math.max(step, 0), LAST_STEP);
   const kem = isKem(r.method);
@@ -193,35 +167,41 @@ export function baseScene(r: MethodResult, step: number, message: string): BaseS
   return scene;
 }
 
-/**
- * One lane at one step. `addEve` draws Eve's attack on top of the plain exchange;
- * leave it out for a run with no attack.
- */
 export function sceneFor(
   r: MethodResult,
   step: number,
   message: string,
-  addEve?: (scene: BaseScene, step: number) => Omit<Scene, "eveCopied">,
+  addEve?: (scene: BaseScene, step: number) => Omit<Scene, "eveCopied" | "eveHolds">,
 ): Scene {
-  const build = (i: number): Omit<Scene, "eveCopied"> => {
+  const build = (i: number): Omit<Scene, "eveCopied" | "eveHolds"> => {
     const base = baseScene(r, i, message);
     return addEve ? addEve(base, i) : { ...base, eve: false, eveNote: "" };
   };
   const s = Math.min(Math.max(step, 0), LAST_STEP);
   let eveCopied = 0;
+  const holds = new Map<ItemKey, Held>();
   for (let i = 0; i <= s; i++) {
     build(i).packets.forEach((p) => {
-      if (p.fx !== "plain" && p.fx !== "replay") eveCopied += p.bytes;
+      if (p.fx === "plain" || p.fx === "replay") return;
+      eveCopied += p.bytes;
+      const extra = p.fx === "hit" ? "changed" : p.fx === "mitm" ? "caught" : "copy";
+      const had = holds.get(p.item);
+      if (!had || extra !== "copy") holds.set(p.item, { item: p.item, extra, isNew: i === s ? "received" : undefined });
     });
   }
-  return { ...build(s), eveCopied };
+  const now = build(s);
+  const before = s > 0 ? (build(s - 1).eveOwn ?? []) : [];
+  for (const h of now.eveOwn ?? []) {
+    const fresh = !before.some((b) => b.item === h.item && b.extra === h.extra);
+    holds.set(h.item, { ...h, isNew: fresh ? "made" : undefined });
+  }
+  const order: ItemKey[] = ["priv", "pub", "lock", "sec", "mail"];
+  const eveHolds = [...holds.values()].sort((x, y) => order.indexOf(x.item) - order.indexOf(y.item));
+  return { ...now, eveCopied, eveHolds: now.eve ? eveHolds : [] };
 }
-
-/* ───────────── Click-to-reveal: the real bytes from this run ───────────── */
 
 export type RawValue = {
   bytes: number;
-  /** One or more hex strings, labelled. Empty when the value never left its owner. */
   parts: { who: string; hex: string }[];
   note: string;
 };
@@ -264,7 +244,7 @@ export function rawValue(r: MethodResult, item: ItemKey, message: string): RawVa
   }
 }
 
-/** "a1b2c3…" → "a1 b2 c3 … 2,368 more bytes … 7f 00" (first 12, last 4). */
+/** First 12 and last 4 bytes. */
 export function hexPreview(hex: string): { head: string; skipped: number; tail: string } {
   const pairs = hex.match(/../g) ?? [];
   if (pairs.length <= 16) return { head: pairs.join(" "), skipped: 0, tail: "" };
