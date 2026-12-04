@@ -14,21 +14,18 @@ import {
   type Scene,
 } from "./phases";
 
-/* ───────────── What the input screen passes in ───────────── */
-
 export type TamperTarget = "ciphertext" | "tag" | "iv" | "key-exchange";
 
-/** Eve's attack, as chosen on the input screen. Leave it out for a run with no attack. */
 export type Attack =
   | { kind: "eavesdropping" }
   | { kind: "tampering"; target: TamperTarget }
   | { kind: "mitm"; defended: boolean }
   | { kind: "replay"; defended: boolean };
 
-/** The order runTamper returns its four cases in. */
+/** runTamper returns its four cases in this order. */
 const TAMPER_ORDER: TamperTarget[] = ["ciphertext", "tag", "iv", "key-exchange"];
 
-/** Runs the attack for real (src/attacker). Eavesdropping needs no run: Eve only copies. */
+/** Eavesdropping needs no run: Eve only copies. */
 export async function runAttack(method: MethodName, attack: Attack, message: string): Promise<AttackOutcome | undefined> {
   switch (attack.kind) {
     case "eavesdropping":
@@ -42,9 +39,6 @@ export async function runAttack(method: MethodName, attack: Attack, message: str
   }
 }
 
-/* ───────────── Labels ───────────── */
-
-/** Every attack the visual can show, grouped as in the Eve picker, for the menu in its header. */
 export const ATTACK_CHOICES: { group: string; options: { label: string; attack?: Attack }[] }[] = [
   { group: "", options: [{ label: "No attack" }, { label: "Eavesdropping", attack: { kind: "eavesdropping" } }] },
   {
@@ -70,7 +64,6 @@ export const ATTACK_CHOICES: { group: string; options: { label: string; attack?:
   },
 ];
 
-/** A stable key for an attack, so two attacks can be compared and used as a menu value. */
 export const attackKey = (a?: Attack) => JSON.stringify(a ?? null);
 
 export function attackLabel(a?: Attack): string {
@@ -91,32 +84,26 @@ function targetName(t: TamperTarget, kem: boolean): string {
   return { ciphertext: "ciphertext", tag: "authentication tag", iv: "nonce", "key-exchange": kem ? "locked secret" : "public key" }[t];
 }
 
-/** The evidence the attack run produced: what Eve changed or saw, and how Alice's checks came out. */
 export function attackEvidence(outcome: AttackOutcome): Evidence[] {
   const last = outcome.steps[outcome.steps.length - 1];
   return outcome.steps.filter((s) => s.actor === "Eve" || s === last).flatMap((s) => s.evidence ?? []);
 }
 
-/* ───────────── Drawing Eve on top of the exchange ───────────── */
-
 const withFx = (packets: Packet[], fx: Packet["fx"]) => packets.map((p) => ({ ...p, fx }));
 
-/**
- * Adds Eve to one step. The ending (rejected or accepted, swap caught or not) comes from
- * `outcome`, the real attack run, so the picture shows what actually happened.
- */
+/** Adds Eve to one step. The ending comes from `outcome`, the real attack run. */
 export function addEve(
   r: MethodResult,
   attack: Attack,
   outcome: AttackOutcome | undefined,
   message: string,
-): (base: BaseScene, step: number) => Omit<Scene, "eveCopied"> {
+): (base: BaseScene, step: number) => Omit<Scene, "eveCopied" | "eveHolds"> {
   const kem = isKem(r.method);
   const msg = shortMessage(message);
   const succeeded = outcome?.attackSucceeded ?? false;
 
   return (base, step) => {
-    const s: Omit<Scene, "eveCopied"> = { ...base, packets: withFx(base.packets, "copy"), eve: true, eveNote: "" };
+    const s: Omit<Scene, "eveCopied" | "eveHolds"> = { ...base, packets: withFx(base.packets, "copy"), eve: true, eveNote: "" };
     const sending = s.packets.length > 0;
     const last = step === LAST_STEP;
 
@@ -155,6 +142,7 @@ export function addEve(
 
       case "mitm": {
         if (attack.defended && !succeeded) return caughtSwap(s, step, kem, outcome);
+        s.eveOwn = mitmOwn(step, kem, last && succeeded);
         if (sending) {
           s.packets = withFx(s.packets, "mitm");
           s.eveNote = last ? "Eve opens the message with her secret, reads it, passes it on" : "Eve catches it and sends her own instead";
@@ -171,6 +159,7 @@ export function addEve(
           ? { ...s.packets[0], bytes: sent.bytes, label: "message #0" }
           : s.packets[0];
         s.packets = [first, { ...first, fx: "replay", drop: !succeeded }];
+        s.eveOwn = [{ item: "mail", extra: "resent" }];
         if (attack.defended && sent) {
           s.line = ["Bob ", v("encrypts"), " the message with ", chip("sec"), " and ", v("sends"), " ", chip("mail", `#0 · ${formatBytes(sent.bytes)}`), " → Alice"];
         }
@@ -184,13 +173,31 @@ export function addEve(
   };
 }
 
-/** Man-in-the-middle with ML-DSA: Bob sees Alice's key isn't signed by her, so nothing else happens. */
-function caughtSwap(s: Omit<Scene, "eveCopied">, step: number, kem: boolean, outcome?: AttackOutcome): Omit<Scene, "eveCopied"> {
+function mitmOwn(step: number, kem: boolean, read: boolean) {
+  const own: { item: ItemKey; extra: string }[] = [
+    { item: "priv", extra: "hers" },
+    { item: "pub", extra: step < 1 ? "hers" : kem ? "hers + Alice's" : "hers + both" },
+  ];
+  if (step >= (kem ? 3 : 2)) own.push({ item: "sec", extra: "one per side" });
+  if (read) own.push({ item: "mail", extra: "read" });
+  return own;
+}
+
+function caughtSwap(
+  s: Omit<Scene, "eveCopied" | "eveHolds">,
+  step: number,
+  kem: boolean,
+  outcome?: AttackOutcome,
+): Omit<Scene, "eveCopied" | "eveHolds"> {
   const sig = outcome?.steps.find((x) => x.move?.packet.kind === "signature")?.move?.packet.bytes ?? 0;
   const bobHolds = kem ? [] : [{ item: "priv" as ItemKey }];
-  const after = { ...s, bob: bobHolds, alice: [{ item: "priv" as ItemKey }] };
+  const own = [
+    { item: "priv" as ItemKey, extra: "hers" },
+    { item: "pub" as ItemKey, extra: step >= 1 ? "rejected" : "hers" },
+  ];
+  const after = { ...s, bob: bobHolds, alice: [{ item: "priv" as ItemKey }], eveOwn: own };
   if (step === 1) {
-    // Alice's key is the packet going left; only that one carries a signature.
+    // Only Alice's key (the packet going left) carries a signature.
     const packets = s.packets.map((p) =>
       p.dir === "left" ? { ...p, bytes: p.bytes + sig, label: "public key + signature", fx: "mitm" as const, drop: true } : p,
     );
@@ -206,7 +213,7 @@ function caughtSwap(s: Omit<Scene, "eveCopied">, step: number, kem: boolean, out
       bobBubble: { text: "✗ Not signed by Alice: rejected", ok: true },
     };
   }
-  if (step < 1) return s;
+  if (step < 1) return { ...s, eveOwn: own };
   return {
     ...after,
     line: ["Stopped: the fake key was rejected, so no secret is shared"],

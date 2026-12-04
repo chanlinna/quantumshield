@@ -13,6 +13,7 @@ import {
   packetWidth,
   rawValue,
   sceneFor,
+  shortMessage,
   type Held,
   type ItemKey,
   type Packet,
@@ -25,28 +26,18 @@ import "./VisualExchange.css";
 export type { Attack, TamperTarget } from "./model/attacks";
 
 type Props = {
-  /** The last run's results (runExchange), one per method. */
   results: MethodResult[];
   message: string;
-  /** Eve's attack from the input screen; the menu in the header starts on it. Leave it out for no attack. */
   attack?: Attack;
-  /**
-   * The attack's real outcome per method, when the page has already run it. Without it, the
-   * visual runs the attack itself.
-   */
+  /** Without it, the visual runs the attack itself. */
   outcomes?: Outcomes;
 };
 
-type Show = (method: MethodName, item: ItemKey) => void;
+type Show = (method: MethodName, item: ItemKey, eve?: Held) => void;
 export type Outcomes = Partial<Record<MethodName, AttackOutcome>>;
 
-/**
- * The 6-step exchange: one post-quantum lane and one X25519 lane. It starts on step 1, paused,
- * each time it mounts. Logic lives in model/.
- */
 export default function VisualiseExchange({ results, message, attack: ranAttack, outcomes: ranOutcomes }: Props) {
   const [s, dispatch] = useReducer(liveReducer, initialLive);
-  // The attack being shown. The page's outcomes only belong to the attack that was run.
   const [attack, setAttack] = useState<Attack | undefined>(ranAttack);
   const outcomes = attackKey(attack) === attackKey(ranAttack) ? ranOutcomes : undefined;
   const kems = results.filter((r) => isKem(r.method));
@@ -54,7 +45,7 @@ export default function VisualiseExchange({ results, message, attack: ranAttack,
   const [pqName, setPqName] = useState<MethodName | undefined>(
     (kems.find((r) => r.method === "ML-KEM-768") ?? kems[0])?.method,
   );
-  const [raw, setRaw] = useState<{ method: MethodName; item: ItemKey } | null>(null);
+  const [raw, setRaw] = useState<{ method: MethodName; item: ItemKey; eve?: Held } | null>(null);
 
   useEffect(() => {
     if (!s.playing) return;
@@ -62,7 +53,6 @@ export default function VisualiseExchange({ results, message, attack: ranAttack,
     return () => clearTimeout(t);
   }, [s.playing, s.step]);
 
-  // Runs Eve's attack for real (src/attacker) only if the page didn't pass its outcomes.
   const needsRun = !outcomes && attack !== undefined && attack.kind !== "eavesdropping";
   const runs = useAsync<Outcomes>(
     async () => {
@@ -76,9 +66,9 @@ export default function VisualiseExchange({ results, message, attack: ranAttack,
   const waiting = needsRun && runs.data === null;
 
   const shown = [kems.find((r) => r.method === pqName) ?? kems[0], classic].filter((r) => r !== undefined);
-  const show: Show = (method, item) => {
+  const show: Show = (method, item, eve) => {
     dispatch({ type: "pause" });
-    setRaw({ method, item });
+    setRaw({ method, item, eve });
   };
   const rawResult = raw && results.find((r) => r.method === raw.method);
 
@@ -154,9 +144,10 @@ export default function VisualiseExchange({ results, message, attack: ranAttack,
 
       {raw && rawResult && (
         <RawPanel
-          key={`${raw.method}-${raw.item}`}
+          key={`${raw.method}-${raw.item}-${raw.eve?.extra ?? ""}`}
           result={rawResult}
           item={raw.item}
+          eve={raw.eve}
           message={message}
           attack={attack}
           outcome={outcomeFor(raw.method)}
@@ -174,18 +165,10 @@ export default function VisualiseExchange({ results, message, attack: ranAttack,
         <button type="button" className="btn" onClick={() => dispatch({ type: "next" })} disabled={s.step === LAST_STEP}>
           Next
         </button>
-        <span className="vx-legend">
-          {(["priv", "pub", "lock", "sec", "mail"] as const).map((k) => (
-            <ItemChip key={k} item={k} />
-          ))}
-          <span>packet length = bytes · click any item to see its bytes</span>
-        </span>
       </div>
     </section>
   );
 }
-
-/* ───────────── One method's lane ───────────── */
 
 type LaneProps = {
   result: MethodResult;
@@ -216,13 +199,13 @@ function Lane({ result: r, step, message, attack, outcome, onShow }: LaneProps) 
       </p>
       {sc.eve && <p className="vx-eve-note">{sc.eveNote || " "}</p>}
 
-      <div className={`vx-scene${sc.eve ? "" : " is-short"}`}>
+      <div className={`vx-scene${sc.eve ? " has-eve" : " is-short"}`}>
         <span className="vx-wire" />
         {sc.packets.length === 0 && <span className="vx-idle">no packet</span>}
         <Person who="bob" active={sc.active.bob} />
         <Person who="alice" active={sc.active.alice} />
-        <Holds side="bob" items={sc.bob} onShow={show} />
-        <Holds side="alice" items={sc.alice} onShow={show} />
+        <Holds side="bob" items={sc.bob} onShow={(item) => show(item)} />
+        <Holds side="alice" items={sc.alice} onShow={(item) => show(item)} />
 
         {sc.eve && (
           <div className="vx-person vx-eve">
@@ -230,13 +213,9 @@ function Lane({ result: r, step, message, attack, outcome, onShow }: LaneProps) 
               <EveAvatar size={56} />
             </span>
             Eve
-            {sc.eveCopied > 0 && (
-              <span className={`vx-copied${flying.length ? " vx-fadein" : ""}`} style={delay(1.2)}>
-                copied {formatBytes(sc.eveCopied)}
-              </span>
-            )}
           </div>
         )}
+        {sc.eve && <Holds side="eve" items={sc.eveHolds} onShow={(item, h) => onShow(r.method, item, h)} />}
 
         {sc.packets.map((p, i) => (
           <PacketView key={i} packet={p} y={p.fx === "replay" ? y(0) : y(i)} onShow={show} />
@@ -274,7 +253,7 @@ function Person({ who, active }: { who: "bob" | "alice"; active: boolean }) {
   );
 }
 
-function Holds({ side, items, onShow }: { side: "bob" | "alice"; items: Held[]; onShow: (item: ItemKey) => void }) {
+function Holds({ side, items, onShow }: { side: "bob" | "alice" | "eve"; items: Held[]; onShow: (item: ItemKey, held: Held) => void }) {
   return (
     <div className={`vx-holds vx-holds-${side}`}>
       <span className="vx-holds-label">holds</span>
@@ -286,7 +265,7 @@ function Holds({ side, items, onShow }: { side: "bob" | "alice"; items: Held[]; 
           extra={h.extra}
           isNew={h.isNew !== undefined}
           delay={h.isNew === "received" ? 1.4 : 0.2}
-          onShow={onShow}
+          onShow={() => onShow(h.item, h)}
         />
       ))}
     </div>
@@ -298,8 +277,6 @@ function TokenView({ token, onShow }: { token: Token; onShow: (item: ItemKey) =>
   if ("verb" in token) return <b>{token.verb}</b>;
   return <ItemChip item={token.item} extra={token.extra} onShow={onShow} />;
 }
-
-/* ───────────── Items and packets ───────────── */
 
 const ICON_PATHS: Record<(typeof ITEMS)[ItemKey]["icon"], string[]> = {
   open: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 7.6-1.8"],
@@ -318,7 +295,6 @@ function ItemIcon({ item }: { item: ItemKey }) {
   );
 }
 
-/** Opens the raw-bytes panel on click, Enter or Space. */
 const clickable = (open?: () => void) =>
   open
     ? {
@@ -352,7 +328,6 @@ function ItemChip({ item, extra, isNew, delay = 0, onShow }: ChipProps) {
   );
 }
 
-/** Which CSS animation each kind of packet gets (see VisualExchange.css). */
 const FX_CLASS: Record<Packet["fx"], string> = {
   plain: "is-flying",
   copy: "is-flying",
@@ -403,9 +378,6 @@ function PacketView({ packet: p, y, onShow }: { packet: Packet; y: number; onSho
   );
 }
 
-/* ───────────── Raw bytes, shown on click ───────────── */
-
-/** Items whose panel also shows what Eve's attack run did to them. */
 function attackedItems(attack: Attack | undefined, kem: boolean): ItemKey[] {
   switch (attack?.kind) {
     case "tampering":
@@ -419,25 +391,59 @@ function attackedItems(attack: Attack | undefined, kem: boolean): ItemKey[] {
   }
 }
 
+function eveNote(item: ItemKey, extra: string, kem: boolean, message: string): string {
+  switch (extra) {
+    case "hers":
+      return item === "priv" ? "Eve's own private key. It never leaves her." : "Eve's own public key, ready to swap in.";
+    case "hers + Alice's":
+      return "She sent Bob her own public key and kept Alice's.";
+    case "hers + both":
+      return "She sent each side her own public key and kept theirs.";
+    case "one per side":
+      return "One secret shared with Bob, another with Alice. Each thinks they share it with the other.";
+    case "read":
+      return `She decrypts it with Bob's secret and reads “${shortMessage(message)}”, then re-encrypts it for Alice.`;
+    case "rejected":
+      return "She sent it to Bob, but it has no signature from Alice, so Bob rejected it.";
+    case "resent":
+      return "She sends this same copy to Alice again.";
+    case "changed":
+      return "She flipped one bit before passing it on.";
+    case "caught":
+      return "She kept it and sent her own instead.";
+  }
+  if (item === "pub") return kem ? "A copy. Public keys are meant to be seen." : "A copy. A future quantum computer could use it to find the secret.";
+  if (item === "lock") return "A copy. Only Alice's private key opens it, even for a quantum computer.";
+  if (item === "mail") return "A copy. Encrypted with the shared secret, which Eve doesn't have.";
+  return "A copy.";
+}
+
+const EVE_HAS_BYTES = ["copy", "changed", "caught", "resent", "read"];
+
 type RawProps = {
   result: MethodResult;
   item: ItemKey;
+  eve?: Held;
   message: string;
   attack?: Attack;
   outcome?: AttackOutcome;
   onClose: () => void;
 };
 
-function RawPanel({ result, item, message, attack, outcome, onClose }: RawProps) {
-  const v = rawValue(result, item, message);
+function RawPanel({ result, item, eve, message, attack, outcome, onClose }: RawProps) {
+  const wire = rawValue(result, item, message);
+  const showBytes = !eve || EVE_HAS_BYTES.includes(eve.extra ?? "copy");
+  const v = eve
+    ? { ...wire, parts: showBytes ? wire.parts : [], note: eveNote(item, eve.extra ?? "copy", isKem(result.method), message) }
+    : wire;
   const [copied, setCopied] = useState(false);
   const full = v.parts.map((p) => p.hex).join("");
-  const evidence = outcome && attackedItems(attack, isKem(result.method)).includes(item) ? attackEvidence(outcome) : [];
+  const evidence = !eve && outcome && attackedItems(attack, isKem(result.method)).includes(item) ? attackEvidence(outcome) : [];
   return (
     <div className="vx-raw" role="dialog" aria-label={`${ITEMS[item].name} bytes`}>
       <div className="vx-raw-head">
-        <ItemChip item={item} />
-        <span>{result.method}</span>
+        <ItemChip item={item} extra={eve?.extra} />
+        <span>{eve ? `Eve · ${result.method}` : result.method}</span>
         <span className="vx-muted">· {formatBytes(v.bytes)}</span>
         <button type="button" className="vx-raw-close" aria-label="Close" onClick={onClose}>
           ×
@@ -460,7 +466,6 @@ function RawPanel({ result, item, message, attack, outcome, onClose }: RawProps)
           </div>
         );
       })}
-      {/* The note describes the Send without Eve; the attack run below replaces it. */}
       {evidence.length === 0 && <p className="vx-raw-note">{v.note}</p>}
       {evidence.length > 0 && (
         <div className="vx-evidence">
@@ -485,7 +490,7 @@ function RawPanel({ result, item, message, attack, outcome, onClose }: RawProps)
           >
             {copied ? "Copied ✓" : "Copy full value"}
           </button>
-          <span className="vx-muted">Real bytes from your last run</span>
+          <span className="vx-muted">{eve ? "The same bytes that crossed the network" : "Real bytes from your last run"}</span>
         </div>
       )}
     </div>

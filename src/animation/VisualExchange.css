@@ -1,4 +1,3 @@
-/* The 6-step exchange (VisualiseExchange.tsx), shown inside the Visualise exchange dialog. */
 
 .vx {
   --vx-line: #dfe2e7;
@@ -195,13 +194,16 @@
   animation: vx-pop 0.5s var(--d, 0s) both;
 }
 
-/* Scene: Bob — wire — Alice, Eve underneath */
+/* Scene */
 .vx-scene {
   position: relative;
   height: 236px;
 }
 .vx-scene.is-short {
   height: 186px;
+}
+.vx-scene.has-eve {
+  height: 262px;
 }
 .vx-wire {
   position: absolute;
@@ -271,15 +273,6 @@
   height: 62px;
   border-color: var(--eve);
 }
-.vx-copied {
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 999px;
-  padding: 3px 9px;
-  white-space: nowrap;
-  background: var(--vx-eve-soft);
-  color: var(--vx-eve-text);
-}
 
 /* What each person holds */
 .vx-holds {
@@ -297,6 +290,14 @@
 .vx-holds-alice {
   right: 0;
   justify-content: flex-end;
+}
+.vx-holds-eve {
+  top: 214px;
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+  width: max-content;
+  max-width: 92%;
 }
 .vx-holds-label {
   font-size: 11px;
@@ -337,11 +338,11 @@
   top: 92px;
 }
 .vx-bubble-eve {
-  left: calc(50% + 44px);
-  top: 140px;
+  left: calc(50% + 40px);
+  top: 172px;
 }
 
-/* Packets: length = bytes */
+/* Packets */
 .vx-packet {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -614,22 +615,13 @@
   font-weight: 500;
 }
 
-/* Controls and legend */
+/* Controls */
 .vx-controls {
   display: flex;
   gap: 8px;
   margin-top: 16px;
   align-items: center;
   flex-wrap: wrap;
-}
-.vx-legend {
-  margin-left: auto;
-  display: flex;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-  font-size: 12.5px;
-  color: var(--vx-muted);
-  align-items: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
