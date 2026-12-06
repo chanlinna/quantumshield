@@ -480,6 +480,93 @@
   font-weight: 700;
 }
 
+/* Attack Simulation: what Eve attempted, the result, and how it was produced */
+.tb-blocks {
+  display: grid;
+  gap: 12px;
+}
+
+.tb-block {
+  padding: 14px 16px;
+  border: 1px solid var(--tb-line);
+  border-radius: 12px;
+}
+
+.tb-block h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tb-muted);
+}
+
+.tb-block h3 .tb-tag {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tb-block .tb-grid:last-child {
+  margin-bottom: 0;
+}
+
+.tb-defence {
+  margin-top: 6px !important;
+  font-size: 13.5px;
+  color: var(--tb-muted);
+}
+
+.tb-basis {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tb-basis li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 14px;
+}
+
+.tb-basis .tb-tag {
+  justify-self: start;
+  margin-top: 1px;
+}
+
+@media (max-width: 560px) {
+  /* Result rows: label on its own line, then the three method cells */
+  .tb-block .tb-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tb-block .tb-grid > span:empty {
+    display: none;
+  }
+  .tb-block .tb-grid-label {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  .tb-block .tb-grid-head {
+    font-size: 12px;
+  }
+  .tb-block .tb-cell {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .tb-basis li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
 /* Show details */
 .tb-details {
   margin-top: 22px;

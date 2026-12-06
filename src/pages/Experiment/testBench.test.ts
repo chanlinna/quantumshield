@@ -3,6 +3,7 @@ import { runExchange } from "../../crypto/exchange";
 import { METHODS } from "../../shared/constants";
 import { NO_EVE, runEveAttack, type EveSetup } from "./eveAttack";
 import {
+  attackShort,
   correctnessAnswer,
   correctnessShort,
   limitationsAnswer,
@@ -56,6 +57,7 @@ describe("answers from Role 3's real attacks", () => {
     const s = setup({ mode: "listen" });
     const eve = (await runEveAttack(s, MESSAGE))!;
     expect(securityShort(eve, s)).toBe("X25519 broken");
+    expect(attackShort(eve, s)).toBe("X25519 broken");
     expect(securityAnswer(eve, s)).toBe(
       "Today, no one can. With a quantum computer, Eve reads X25519, but not ML-KEM-512 and ML-KEM-768.",
     );
@@ -73,6 +75,7 @@ describe("answers from Role 3's real attacks", () => {
   it("man-in-the-middle: fooled without a signature, blocked with one", async () => {
     const open = (await runEveAttack(setup({ mode: "mitm", signed: false }), MESSAGE))!;
     expect(limitationsShort(open)).toBe("Fooled 3 / 3");
+    expect(attackShort(open, setup({ mode: "mitm", signed: false }))).toBe("Fooled 3 / 3");
     expect(limitationsAnswer(open)).toBe("Yes. All three accept Eve's key, so she reads everything.");
     const signed = (await runEveAttack(setup({ mode: "mitm", signed: true }), MESSAGE))!;
     expect(limitationsShort(signed)).toBe("Blocked");
@@ -93,10 +96,10 @@ describe("answers from Role 3's real attacks", () => {
 });
 
 describe("which tests need Eve", () => {
-  it("Security needs Eavesdropping or Tampering; Limitations needs MITM or Replay", () => {
+  it("Attack Simulation needs any Eve mode; Limitations needs MITM or Replay", () => {
     expect(testUsesEve(0, NO_EVE)).toBe(true);
     expect(testUsesEve(3, NO_EVE)).toBe(false);
-    expect(testUsesEve(3, setup({ mode: "tamper" }))).toBe(true);
+    for (const mode of ["listen", "tamper", "mitm", "replay"] as const) expect(testUsesEve(3, setup({ mode }))).toBe(true);
     expect(testUsesEve(4, setup({ mode: "tamper" }))).toBe(false);
     expect(testUsesEve(4, setup({ mode: "replay" }))).toBe(true);
   });

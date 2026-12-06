@@ -49,7 +49,7 @@ describe("ExperimentPage (first render)", () => {
     }
     expect(html).toMatch(/<input type="radio" name="eve" checked="" value="off"/);
     for (const test of ["Correctness", "Performance", "Overhead"]) expect(html).toContain(`. ${test}</span>`);
-    expect(html).not.toContain("Security");
+    expect(html).not.toContain("Attack Simulation");
     expect(html).not.toContain("Limitations");
   });
 

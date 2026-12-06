@@ -21,6 +21,7 @@ import {
   correctnessAnswer,
   formatMs,
   limitationsAnswer,
+  listNames,
   overheadAnswer,
   passedRuns,
   performanceAnswer,
@@ -91,16 +92,26 @@ function Bars({ values, format }: { values: { method: MethodName; value: number 
   );
 }
 
-/** A row of three result cells (one per method) under the method names. */
-function MethodRow({ label, sub, cells }: { label: string; sub: string; cells: { ok: boolean; text: string }[] }) {
+function MethodRow({
+  label,
+  sub,
+  cells,
+  head = true,
+}: {
+  label: string;
+  sub: string;
+  cells: { ok: boolean; text: string }[];
+  head?: boolean;
+}) {
   return (
     <div className="tb-grid">
-      <span />
-      {METHODS.map((m) => (
-        <span key={m} className="tb-grid-head">
-          {m}
-        </span>
-      ))}
+      {head && <span />}
+      {head &&
+        METHODS.map((m) => (
+          <span key={m} className="tb-grid-head">
+            {m}
+          </span>
+        ))}
       <span className="tb-grid-label">
         {label}
         <small>{sub}</small>
@@ -357,83 +368,253 @@ export function OverheadPanel({ results }: { results: MethodResult[] }) {
   );
 }
 
-/* ───── 4. Security ───── */
+/* ───── 4. Attack Simulation ───── */
 
-export function SecurityPanel({ eve, setup, results }: { eve: EveResult; setup: EveSetup; results: MethodResult[] }) {
+type AttackMode = EveResult["mode"];
+
+const ATTACK_NAMES: Record<AttackMode, string> = {
+  listen: "Passive eavesdropping",
+  tamper: "Tampering",
+  mitm: "Man-in-the-middle",
+  replay: "Replay",
+};
+
+const ATTACK_QUESTIONS: Record<AttackMode, string> = {
+  listen: "Can Eve read the message?",
+  tamper: "Can Eve change the message?",
+  mitm: "Can Eve pretend to be Alice?",
+  replay: "Can Eve resend an old message?",
+};
+
+// what Eve tried, in the words of the chosen setup.
+function attackAttempt(setup: EveSetup): string {
+  switch (setup.mode) {
+    case "listen":
+      return "Copy every value Bob and Alice send, then try to decrypt the message: today, and with a future quantum computer.";
+    case "tamper":
+      return `Flip one bit of the ${TARGET_NAMES[setup.target]} and pass the changed copy on to Alice.`;
+    case "mitm":
+      return "Swap Alice's public key for her own, read Bob's message, then re-encrypt it for Alice.";
+    default:
+      return "Record Bob's encrypted message and send the same bytes to Alice again.";
+  }
+}
+
+type Basis = { kind: "real" | "sim"; text: string };
+
+// which parts of the result come from real cryptography and which are simulated.
+function attackBasis(setup: EveSetup): Basis[] {
+  switch (setup.mode) {
+    case "listen":
+      return [
+        { kind: "real", text: "Each decryption attempt runs HKDF-SHA256 and AES-256-GCM. A wrong key fails the tag check." },
+        { kind: "sim", text: "No key-recovery attack is implemented. Without the key, Eve tries a random 32-byte secret." },
+        {
+          kind: "sim",
+          text: "Quantum attack on X25519: Eve is given Alice's private key in place of Shor's algorithm. The decryption after that is real.",
+        },
+      ];
+    case "tamper":
+      return [
+        {
+          kind: "real",
+          text:
+            setup.target === "kx"
+              ? "Alice decapsulates the changed reply, gets a different shared secret, and the AES-256-GCM tag check fails."
+              : "AES-256-GCM checks the authentication tag of the changed copy before decrypting anything.",
+        },
+        { kind: "sim", text: "Eve's place on the channel is simulated: the changed copy is handed to Alice in memory." },
+      ];
+    case "mitm":
+      return setup.signed
+        ? [
+            { kind: "real", text: "Key generation and ML-DSA-65 signing and verification are real operations." },
+            { kind: "sim", text: "The interception is simulated: Eve's key swap happens in memory, not on a network." },
+            { kind: "sim", text: "Assumption: Bob already has Alice's ML-DSA-65 public key." },
+          ]
+        : [
+            { kind: "real", text: "Both key exchanges and every AES-256-GCM encryption and decryption are real operations." },
+            { kind: "sim", text: "The interception is simulated: Eve's key swap happens in memory, not on a network." },
+          ];
+    default:
+      return [
+        {
+          kind: "real",
+          text: setup.sequence
+            ? "AES-256-GCM decrypts both copies (the bytes are genuine); the sequence-number check (ReplayGuard) rejects the second."
+            : "AES-256-GCM decrypts both copies: the replayed bytes are genuine, so the tag check passes.",
+        },
+        { kind: "sim", text: "Simplified: one recorded packet is resent straight away, in the same run." },
+      ];
+  }
+}
+
+type ResultRow = { label: string; sub: string; cells: { ok: boolean; text: string }[] };
+
+// one row per attempt, built from the attack outcomes. Green = blocked or detected, red = succeeded.
+function attackRows(eve: EveResult, setup: EveSetup): { rows: ResultRow[]; succeeded: MethodName[] } {
+  if (eve.mode === "listen") {
+    const { classical, quantum } = readable(eve);
+    const cells = (broken: MethodName[]) => METHODS.map((m) => ({ ok: !broken.includes(m), text: broken.includes(m) ? "Reads it" : "Cannot read" }));
+    return {
+      rows: [
+        { label: "Today", sub: "classical computer", cells: cells(classical) },
+        { label: "Later", sub: "quantum computer (simulated)", cells: cells(quantum) },
+      ],
+      succeeded: METHODS.filter((m) => classical.includes(m) || quantum.includes(m)),
+    };
+  }
   if (eve.mode === "tamper") {
-    const caughtBy = caught(eve, setup);
-    return (
-      <>
-        <PanelHead question="Can Eve change the message?" tag="real" />
-        <p className="tb-answer">{securityAnswer(eve, setup)}</p>
-        <MethodRow
-          label="Tampering"
-          sub={`Eve flips one bit of the ${TARGET_NAMES[setup.target]}`}
-          cells={METHODS.map((m) => ({ ok: caughtBy.includes(m), text: caughtBy.includes(m) ? "Caught" : "Accepted" }))}
-        />
-        <Details>
+    const detected = caught(eve, setup);
+    return {
+      rows: [
+        {
+          label: "Tampering",
+          sub: `changed ${TARGET_NAMES[setup.target]}`,
+          cells: METHODS.map((m) => ({ ok: detected.includes(m), text: detected.includes(m) ? "Detected" : "Accepted" })),
+        },
+      ],
+      succeeded: METHODS.filter((m) => !detected.includes(m)),
+    };
+  }
+  const worked = attackWorked(eve);
+  const mitm = eve.mode === "mitm";
+  return {
+    rows: [
+      {
+        label: mitm ? "Key swap" : "Replay",
+        sub: mitm ? (setup.signed ? "ML-DSA-65 signature on" : "no defence") : setup.sequence ? "sequence number on" : "no defence",
+        cells: METHODS.map((m) => {
+          const ok = !worked.includes(m);
+          return { ok, text: ok ? (mitm ? "Blocked" : "Rejected") : mitm ? "Eve reads it" : "Accepted twice" };
+        }),
+      },
+    ],
+    succeeded: worked,
+  };
+}
+
+export function AttackSimulationPanel({ eve, setup, results }: { eve: EveResult; setup: EveSetup; results: MethodResult[] }) {
+  const { rows, succeeded } = attackRows(eve, setup);
+  const pick = eve.mode === "tamper" ? TAMPER_ORDER.indexOf(setup.target) : 0;
+  // The defence each attack run reports for itself (the same for all three methods).
+  const defence = eve.outcomes[METHODS[0]][pick]?.defence;
+  const answer = eve.mode === "listen" || eve.mode === "tamper" ? securityAnswer(eve, setup) : limitationsAnswer(eve);
+
+  return (
+    <>
+      <PanelHead question={ATTACK_QUESTIONS[eve.mode]} tag={eve.mode === "listen" ? "sim" : "real"} />
+      <p className="tb-answer">{answer}</p>
+
+      <div className="tb-blocks">
+        <section className="tb-block" aria-label="What Eve attempted">
+          <h3>What Eve attempted</h3>
+          <p>
+            <b>{ATTACK_NAMES[eve.mode]}.</b> {attackAttempt(setup)}
+          </p>
+          {defence && <p className="tb-defence">Defence: {defence}</p>}
+        </section>
+
+        <section className="tb-block" aria-label="Result">
+          <h3>
+            Result
+            <span className={succeeded.length === 0 ? "tb-tag tb-ok" : "tb-tag tb-bad"}>
+              {succeeded.length === 0
+                ? `Blocked ${METHODS.length} / ${METHODS.length}`
+                : `Succeeded against ${listNames(succeeded)}`}
+            </span>
+          </h3>
+          {rows.map((r, i) => (
+            <MethodRow key={r.label} label={r.label} sub={r.sub} cells={r.cells} head={i === 0} />
+          ))}
+        </section>
+
+        <section className="tb-block" aria-label="How this result was produced">
+          <h3>How this result was produced</h3>
+          <ul className="tb-basis">
+            {attackBasis(setup).map((b) => (
+              <li key={b.text}>
+                <span className={`tb-tag tb-tag-${b.kind}`}>{b.kind === "real" ? "Real crypto" : "Simulated"}</span>
+                <span>{b.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <p className="tb-note">
+        Each method is attacked on its own new exchange. Your main exchange (tests 1–3) is not changed.
+      </p>
+
+      <Details>
+        {eve.mode === "listen" && (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Eve changes…</th>
-                  {METHODS.map((m) => (
-                    <th key={m}>{m}</th>
+                  <th>What Eve copied</th>
+                  {results.map((r) => (
+                    <th key={r.method} className="tb-num">
+                      {r.method}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {TAMPER_ORDER.map((target, i) => (
-                  <tr key={target} className={target === setup.target ? "tb-row-current" : undefined}>
-                    <td>{TARGET_NAMES[target]}</td>
-                    {METHODS.map((m) => {
-                      const accepted = eve.outcomes[m][i]?.attackSucceeded;
-                      return <td key={m}>{accepted ? "✗ Accepted" : "✓ Rejected"}</td>;
-                    })}
+                <tr>
+                  <td>Bytes</td>
+                  {results.map((r) => (
+                    <td key={r.method} className="tb-num">
+                      {formatBytes(capturedBytes(eveCapture(r)))}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {eve.mode === "tamper" && (
+          <>
+            <p className="tb-note">All four targets are tested in every run. Your chosen target is in bold.</p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Eve changes…</th>
+                    {METHODS.map((m) => (
+                      <th key={m}>{m}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {TAMPER_ORDER.map((target, i) => (
+                    <tr key={target} className={target === setup.target ? "tb-row-current" : undefined}>
+                      <td>{TARGET_NAMES[target]}</td>
+                      {METHODS.map((m) => {
+                        const accepted = eve.outcomes[m][i]?.attackSucceeded;
+                        return <td key={m}>{accepted ? "✗ Accepted" : "✓ Rejected"}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {(eve.mode === "mitm" || eve.mode === "replay") && (
+          <div className="table-wrap">
+            <table>
+              <tbody>
+                {METHODS.map((m) => (
+                  <tr key={m}>
+                    <th scope="row">{m}</th>
+                    <td>{eve.outcomes[m][0]?.summary}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Details>
-      </>
-    );
-  }
-
-  const { classical, quantum } = readable(eve);
-  const cell = (broken: boolean) => ({ ok: !broken, text: broken ? "Reads it" : "Safe" });
-  return (
-    <>
-      <PanelHead question="Can Eve read the message?" tag="sim" />
-      <p className="tb-answer">{securityAnswer(eve, setup)}</p>
-      <MethodRow label="Eavesdropping" sub="normal computer, today" cells={METHODS.map((m) => cell(classical.includes(m)))} />
-      <MethodRow label="Eavesdropping" sub="quantum computer, later" cells={METHODS.map((m) => cell(quantum.includes(m)))} />
-      <p className="tb-note">Harvest now, decrypt later. Simulated step: Shor's algorithm recovering the X25519 private key.</p>
-      <Details>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>What Eve copied</th>
-                {results.map((r) => (
-                  <th key={r.method} className="tb-num">
-                    {r.method}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Bytes</td>
-                {results.map((r) => (
-                  <td key={r.method} className="tb-num">
-                    {formatBytes(capturedBytes(eveCapture(r)))}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        )}
       </Details>
     </>
   );

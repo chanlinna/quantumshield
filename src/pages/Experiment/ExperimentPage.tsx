@@ -11,15 +11,17 @@ import { runAll, type MethodState } from "./runAll";
 import { runBenchmark, withTimings } from "./runBenchmark";
 import RunProgress, { type RunStage } from "./RunProgress";
 import {
+  AttackSimulationPanel,
   CorrectnessPanel,
   LimitationsPanel,
   OverheadPanel,
   PerformancePanel,
-  SecurityPanel,
   type AttackState,
   type TestsState,
 } from "./TestPanels";
 import {
+  ATTACK_SIM,
+  attackShort,
   correctnessShort,
   LIMITATIONS,
   limitationsShort,
@@ -27,8 +29,6 @@ import {
   performanceShort,
   runsPercent,
   runsShort,
-  SECURITY,
-  securityShort,
   TESTS,
   testUsesEve,
   visibleTests,
@@ -145,8 +145,7 @@ export default function ExperimentPage() {
     setRan({ message: sentMessage, eve: setup });
     setTests(IDLE_TESTS);
     setBenchmark({ status: "idle" });
-    if (setup.mode === "listen" || setup.mode === "tamper") setTab(SECURITY);
-    else if (setup.mode !== "off") setTab(LIMITATIONS);
+    if (setup.mode !== "off") setTab(ATTACK_SIM);
 
     const start = performance.now();
     setSeconds(null);
@@ -184,9 +183,9 @@ export default function ExperimentPage() {
   function cardValue(test: number): { text: string; dim: boolean; sub?: string; ok?: boolean } {
     if (!ran) return { text: "—", dim: true };
     if (!testUsesEve(test, eve)) return { text: eve.mode === "off" ? "Eve off" : "Not tested", dim: true };
-    if (test === SECURITY || test === LIMITATIONS) {
+    if (test === ATTACK_SIM || test === LIMITATIONS) {
       if (!eveResult) return { text: attack.status === "error" ? "Error" : "Running…", dim: true };
-      return { text: test === SECURITY ? securityShort(eveResult, eve) : limitationsShort(eveResult), dim: false };
+      return { text: test === ATTACK_SIM ? attackShort(eveResult, eve) : limitationsShort(eveResult), dim: false };
     }
     if (results.length === 0) return { text: failed.length > 0 ? "Failed" : "Running…", dim: true };
     if (test === 0) {
@@ -217,18 +216,17 @@ export default function ExperimentPage() {
       );
     }
     if (!testUsesEve(active, eve)) {
-      const pick = active === SECURITY ? "Eavesdropping or Tampering" : "Man-in-the-middle or Replay";
       return (
         <p className="tb-empty">
-          This test needs an attacker. Pick <b>{pick}</b> under Eve, then run again.
+          This test needs an attacker. Pick <b>Man-in-the-middle or Replay</b> under Eve, then run again.
         </p>
       );
     }
-    if (active === SECURITY || active === LIMITATIONS) {
+    if (active === ATTACK_SIM || active === LIMITATIONS) {
       if (attack.status === "error") return <p className="error-text" role="alert">Eve's attack failed: {attack.message}</p>;
       if (!eveResult) return <p className="tb-empty">Running Eve's attack…</p>;
-      return active === SECURITY ? (
-        <SecurityPanel eve={eveResult} setup={eve} results={results} />
+      return active === ATTACK_SIM ? (
+        <AttackSimulationPanel eve={eveResult} setup={eve} results={results} />
       ) : (
         <LimitationsPanel eve={eveResult} setup={eve} message={ran.message} />
       );

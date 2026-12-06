@@ -5,11 +5,9 @@ import { allCorrect } from "./comparison";
 import { TAMPER_ORDER, TARGET_NAMES, type EveResult, type EveSetup } from "./eveAttack";
 import type { BenchmarkTimings } from "./runBenchmark";
 
-// Short answers for the five tests on the first page. Every answer is built from real results;
-// nothing here is a fixed claim.
 
-export const TESTS = ["Correctness", "Performance", "Overhead", "Security", "Limitations"] as const;
-export const SECURITY = 3;
+export const TESTS = ["Correctness", "Performance", "Overhead", "Attack Simulation", "Limitations"] as const;
+export const ATTACK_SIM = 3;
 export const LIMITATIONS = 4;
 
 /** With Eve off, only the first three tests have something to show. */
@@ -18,9 +16,9 @@ export const visibleTests = (setup: EveSetup) => (setup.mode === "off" ? 3 : TES
 /** The four parts of "Run all tests", in order. */
 export const RUN_STEPS = ["Send your message", "Eve's attack", "100 repeated runs (reliability)", "Speed benchmark on this device"] as const;
 
-/** Security needs Eavesdropping or Tampering; Limitations needs MITM or Replay. */
+/** Attack Simulation needs any Eve mode; Limitations needs MITM or Replay. */
 export function testUsesEve(test: number, setup: EveSetup): boolean {
-  if (test === SECURITY) return setup.mode === "listen" || setup.mode === "tamper";
+  if (test === ATTACK_SIM) return setup.mode !== "off";
   if (test === LIMITATIONS) return setup.mode === "mitm" || setup.mode === "replay";
   return true;
 }
@@ -108,7 +106,12 @@ export function overheadAnswer(results: MethodResult[]): string | null {
   return `ML-KEM-768 sends ${s.ratio}× more bytes: ${fmt(s.kem)} vs ${fmt(s.classic)}.`;
 }
 
-/* ───── 4. Security: eavesdropping or tampering ───── */
+/* ───── 4. Attack Simulation: any Eve mode ───── */
+
+/** The Attack Simulation card: reuses the eavesdropping/tampering and MITM/replay short answers. */
+export function attackShort(eve: EveResult, setup: EveSetup): string {
+  return eve.mode === "listen" || eve.mode === "tamper" ? securityShort(eve, setup) : limitationsShort(eve);
+}
 
 /** Eavesdropping: which methods Eve could read, as a classical and as a quantum attacker. */
 export function readable(eve: EveResult) {
