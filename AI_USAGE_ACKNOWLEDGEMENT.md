@@ -1,6 +1,6 @@
 # AI Usage Acknowledgement (Code)
 
-This file records how AI tools were used during the code development of the **QuantumShield** project, as required by the CSG10Y4T1-SE-QC AI Usage Policy 2026.
+This file records how AI tools were used during the code development of the **QuantumShield** project.
 
 ## Usage record
 
