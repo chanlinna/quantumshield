@@ -52,6 +52,6 @@ Testing and verification details were not fully recorded for every AI-assisted m
 
 ## Acknowledgement Statement
 
-For the code, ChatGPT (GPT-6), Claude (Opus 5.5), and Claude (Sonnet 5.5) were used to explain and suggest code, assist with cryptographic modules, benchmark implementation, attacker modules, UI development, testing, debugging, and code documentation.
+For the code, ChatGPT (GPT-6), Claude (Opus 5.5), and Claude (Sonnet 5.5) were used to explain and suggest code, assist with cryptographic modules, benchmark implementation, attacker modules, debugging, and code documentation.
 
 The students, CHUM Chanlinna, IN Chanaliza, and SAR Sovannita acknowledge the use of AI assistance during code development and take responsibility for reviewing the implementation and the final submitted source code in accordance with CADT policies.
