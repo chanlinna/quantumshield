@@ -13,18 +13,16 @@ Source files are located under `src/`; paths are relative to the project reposit
 | 3 | `src/crypto/channel/channel.ts` | Claude (Opus 5.5) | Code suggestions and implementation explanations | Suggestions reviewed and adapted during implementation | Reviewed by the responsible member | Yes |
 | 4 | `src/crypto/exchange.ts` | Claude (Opus 5.5) | Exchange-flow analysis and code suggestions | Reviewed and adapted to the intended flow | Reviewed by the responsible member | Yes |
 | 5 | `src/crypto/correctness.ts` | Claude (Opus 5.5) | Correctness logic analysis and code suggestions | Reviewed and adapted to the intended flow | Reviewed by the responsible member | Partly |
-| 6 | `x25519.test.ts`, `channel.test.ts`, `exchange.test.ts`, `correctness.test.ts` | Claude (Opus 5.5) | Help draft the initial structure of test cases for the different modules, including suggested test scenarios and expected results. The team members will review, modify, and finalize the test cases. | Reviewed and adjusted | Test execution details to confirm | Partly |
-| 7 | `src/benchmark/benchmark.ts` | Claude (Opus 5.5) | Suggested timing methods and drafted code | Reviewed and tested | Chrome and Safari testing | Yes |
-| 8 | `src/benchmark/runExperiment.ts` | Claude (Opus 5.5) | Drafted benchmark runner and CSV export | Reviewed and used to collect benchmark datasets | Ran experiments and collected datasets | Yes |
-| 9 | `src/animation/` | Claude (Opus 5.5) | Created exchange animation and attack scenarios | Revised through multiple versions based on feedback | Reviewed against actual run data | Partly |
-| 10 | `src/pages/Experiment/` | Claude (Opus 5.5) | UI review, diagnosis, and component implementation | Suggestions reviewed and UI adjusted | Reviewed by the team | Partly |
-| 11 | `src/components/layout/Layout.tsx`, `src/styles/theme.css`, `index.html` | Tool not recorded | Modified layout, styling, and interface structure | Reviewed and adjusted | Reviewed by the team | Partly |
-| 12 | `src/attacker/common/` | Claude (Sonnet 5.5) | Explained required files and module structure; provided coding assistance | Member reviewed explanations and manually wrote code | Reviewed against application flow | Yes |
-| 13 | `src/attacker/eavesdropping/`, `src/attacker/mitm/`, `src/attacker/tempering/`, `src/attacker/replay/` | Tool not recorded | Assisted with code, message strings, and attack-flow analysis | Reviewed and manually revised during development | Reviewed against application flow | Partly |
-| 14 | Attacker module test files | Claude (Opus 5.5) | Help draft the initial structure of test cases for the different modules, including suggested test scenarios and expected results. The team members will review, modify, and finalize the test cases. | Reviewed and adjusted | Test execution details not recorded | Partly |
-| 15 | `src/attacker/attackTable.ts`, `src/attacker/index.ts`, `src/attacker/types.ts`, `src/attacker/useAsync.ts` | Tool not recorded | Syntax assistance and code explanations | Suggestions reviewed and code written or adjusted by the member | Reviewed by the member | Yes |
-| 16 | `src/pages/Eavesdropping/` | Claude (Opus 5.5) | UI review, refactoring, and syntax assistance | Suggestions reviewed and selected changes applied | Reviewed by the member | Partly |
-| 17 | `vercel.json` | No AI assistance recorded | Deployment configuration | Configured independently by a team member | Not applicable | Yes |
+| 6 | `src/benchmark/benchmark.ts` | Claude (Opus 5.5) | Suggested timing methods and drafted code | Reviewed and tested | Chrome and Safari testing | Yes |
+| 7 | `src/benchmark/runExperiment.ts` | Claude (Opus 5.5) | Drafted benchmark runner and CSV export | Reviewed and used to collect benchmark datasets | Ran experiments and collected datasets | Yes |
+| 8 | `src/animation/` | Claude (Opus 5.5) | Created exchange animation and attack scenarios | Revised through multiple versions based on feedback | Reviewed against actual run data | Partly |
+| 9 | `src/pages/Experiment/` | Claude (Opus 5.5) | UI review, diagnosis, and component implementation | Suggestions reviewed and UI adjusted | Reviewed by the team | Partly |
+| 10 | `src/components/layout/Layout.tsx`, `src/styles/theme.css`, `index.html` | Tool not recorded | Modified layout, styling, and interface structure | Reviewed and adjusted | Reviewed by the team | Partly |
+| 11 | `src/attacker/common/` | Claude (Sonnet 5.5) | Explained required files and module structure; provided coding assistance | Member reviewed explanations and manually wrote code | Reviewed against application flow | Yes |
+| 12 | `src/attacker/eavesdropping/`, `src/attacker/mitm/`, `src/attacker/tempering/`, `src/attacker/replay/` | Tool not recorded | Assisted with code, message strings, and attack-flow analysis | Reviewed and manually revised during development | Reviewed against application flow | Partly |
+| 13 | `src/attacker/attackTable.ts`, `src/attacker/index.ts`, `src/attacker/types.ts`, `src/attacker/useAsync.ts` | Tool not recorded | Syntax assistance and code explanations | Suggestions reviewed and code written or adjusted by the member | Reviewed by the member | Yes |
+| 14 | `src/pages/Eavesdropping/` | Claude (Opus 5.5) | UI review, refactoring, and syntax assistance | Suggestions reviewed and selected changes applied | Reviewed by the member | Partly |
+| 15 | `vercel.json` | No AI assistance recorded | Deployment configuration | Configured independently by a team member | Not applicable | Yes |
 
 ## Prompts
 
