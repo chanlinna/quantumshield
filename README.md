@@ -66,7 +66,7 @@ The Eavesdropping page (`/eavesdropping`) and How it works page (`/how-it-works`
 
 ## Live Demo
 
-[_Add the Vercel link here._](https://drive.google.com/file/d/1RcyRK1r1kA2BhTo1lckbtFN5jVBal3PU/view?usp=share_link)
+[_Vercel link here._](https://quantumshield-taupe.vercel.app)
 
 ## Project Structure
 
