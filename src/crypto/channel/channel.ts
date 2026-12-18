@@ -1,10 +1,3 @@
-
-// Symmetric channel: HKDF-SHA256 key derivation + AES-256-GCM.
-
-// What Bob sends: the 12-byte nonce (iv) and the AES-GCM output. Web Crypto
-// appends the 16-byte authentication tag to the encrypted message, so the
-// final 16 bytes of 'ciphertext' are the tag and the bytes before them are
-// the encrypted message. An empty message gives exactly 16 bytes (tag only).
 export type Sealed = {
   iv: Uint8Array;
   ciphertext: Uint8Array;
@@ -14,7 +7,6 @@ const AES_KEY_LENGTH = 256;
 const IV_LENGTH = 12;
 const TAG_LENGTH = 128;
 
-// Derive a 32-byte AES key from a shared secret using HKDF-SHA256.
 export async function deriveKey(
   sharedSecret: Uint8Array,
   info: string,
@@ -48,7 +40,6 @@ export async function deriveKey(
   );
 }
 
-// Encrypt plaintext with AES-256-GCM.
 export async function encrypt(
   key: CryptoKey,
   plaintext: string,
@@ -72,7 +63,6 @@ export async function encrypt(
   };
 }
 
-// Decrypt and verify an AES-256-GCM message.
 export async function decrypt(
   key: CryptoKey,
   sealed: Sealed,
@@ -106,12 +96,11 @@ export function flipTagBit(sealed: Sealed): Sealed {
   }
 
   const ciphertext = new Uint8Array(sealed.ciphertext);
-  ciphertext[ciphertext.length - 1] ^= 1; // lowest bit of the last tag byte
+  ciphertext[ciphertext.length - 1] ^= 1; 
 
   return { iv: new Uint8Array(sealed.iv), ciphertext };
 }
 
-// Make a copy backed by a regular ArrayBuffer for Web Crypto.
 function toBufferSource(data: Uint8Array): ArrayBuffer {
   return new Uint8Array(data).buffer as ArrayBuffer;
 }

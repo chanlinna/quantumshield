@@ -22,10 +22,8 @@ export type Attack =
   | { kind: "mitm"; defended: boolean }
   | { kind: "replay"; defended: boolean };
 
-/** runTamper returns its four cases in this order. */
 const TAMPER_ORDER: TamperTarget[] = ["ciphertext", "tag", "iv", "key-exchange"];
 
-/** Eavesdropping needs no run: Eve only copies. */
 export async function runAttack(method: MethodName, attack: Attack, message: string): Promise<AttackOutcome | undefined> {
   switch (attack.kind) {
     case "eavesdropping":
@@ -91,7 +89,6 @@ export function attackEvidence(outcome: AttackOutcome): Evidence[] {
 
 const withFx = (packets: Packet[], fx: Packet["fx"]) => packets.map((p) => ({ ...p, fx }));
 
-/** Adds Eve to one step. The ending comes from `outcome`, the real attack run. */
 export function addEve(
   r: MethodResult,
   attack: Attack,
@@ -197,7 +194,6 @@ function caughtSwap(
   ];
   const after = { ...s, bob: bobHolds, alice: [{ item: "priv" as ItemKey }], eveOwn: own };
   if (step === 1) {
-    // Only Alice's key (the packet going left) carries a signature.
     const packets = s.packets.map((p) =>
       p.dir === "left" ? { ...p, bytes: p.bytes + sig, label: "public key + signature", fx: "mitm" as const, drop: true } : p,
     );

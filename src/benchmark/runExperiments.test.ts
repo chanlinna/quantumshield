@@ -13,7 +13,6 @@ import {
   type DatasetRow,
 } from "./runExperiments";
 
-/** Tiny settings so tests run in seconds; the real dataset uses 30 × 100 with 5 warm-ups. */
 const QUICK = { runs: 2, batch: 1, warmup: 0 };
 
 describe("makeMessage", () => {

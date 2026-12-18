@@ -2,7 +2,6 @@ export type PropType = "lock" | "key" | "gem" | "box" | "env";
 
 const SIZE = 36;
 
-/** Padlock = public key, key = private key, gem = shared secret, box = ciphertext, envelope = sealed message. */
 export default function PropIcon({ type, color = "#1F4FD1" }: { type: PropType; color?: string }) {
   switch (type) {
     case "lock":

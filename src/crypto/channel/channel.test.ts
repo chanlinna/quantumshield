@@ -11,7 +11,6 @@ import type { MethodName } from "../../shared/types";
 import { mlkemDecapsulate, mlkemEncapsulate, mlkemKeygen } from "../mlkem/mlkem";
 import { x25519Keygen, x25519SharedSecret } from "../x25519/x25519";
 
-// Alice's and Bob's shared secrets for one method, made with the real key exchange code.
 function sharedSecrets(method: MethodName): { alice: Uint8Array; bob: Uint8Array } {
   if (method === "X25519") {
     const alice = x25519Keygen();

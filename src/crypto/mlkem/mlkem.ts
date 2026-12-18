@@ -19,19 +19,19 @@ const KEM = {
   "ML-KEM-768": ml_kem768,
 } as const;
 
-/** Alice: generate a key pair. */
+// Alice: generate a key pair.
 export function mlkemKeygen(variant: MlkemVariant): MlkemKeyPair {
   const { publicKey, secretKey } = KEM[variant].keygen();
   return { publicKey, secretKey };
 }
 
-/** Bob: create a random shared secret and lock it with Alice's public key. */
+// Bob: create a random shared secret and lock it with Alice's public key.
 export function mlkemEncapsulate(variant: MlkemVariant, publicKey: Uint8Array): MlkemEncapsulation {
   const { cipherText, sharedSecret } = KEM[variant].encapsulate(publicKey);
   return { cipherText, sharedSecret };
 }
 
-/** Alice: unlock the ciphertext with her secret key to recover the shared secret. */
+// Alice: unlock the ciphertext with her secret key to recover the shared secret.
 export function mlkemDecapsulate(
   variant: MlkemVariant,
   cipherText: Uint8Array,
@@ -40,7 +40,7 @@ export function mlkemDecapsulate(
   return KEM[variant].decapsulate(cipherText, secretKey);
 }
 
-/** Run a real exchange and measure every value's length in bytes. */
+// Run a real exchange and measure every value's length in bytes.
 export function mlkemMeasureSizes(variant: MlkemVariant): MlkemSizes {
   const { publicKey, secretKey } = mlkemKeygen(variant);
   const { cipherText, sharedSecret } = mlkemEncapsulate(variant, publicKey);
@@ -52,7 +52,7 @@ export function mlkemMeasureSizes(variant: MlkemVariant): MlkemSizes {
   };
 }
 
-/** Compare measured sizes with EXPECTED_SIZES. */
+// Compare measured sizes with EXPECTED_SIZES.
 export function mlkemCheckSizes(variant: MlkemVariant): MlkemSizeCheck {
   const measured = mlkemMeasureSizes(variant);
   const { pk, sk, ct, ss } = EXPECTED_SIZES[variant];

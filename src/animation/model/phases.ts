@@ -11,7 +11,6 @@ export const STEPS = [
 ] as const;
 
 export const STEP_COUNT = STEPS.length;
-/** Steps are 1–6 on screen and 0–5 in code. */
 export const LAST_STEP = STEP_COUNT - 1;
 
 export type ItemKey = "priv" | "pub" | "lock" | "sec" | "mail";
@@ -26,7 +25,6 @@ export const ITEMS: Record<ItemKey, { name: string; icon: "key" | "open" | "lock
 
 export type Token = string | { verb: string } | { item: ItemKey; extra?: string };
 export type Held = { item: ItemKey; isNew?: "made" | "received"; extra?: string };
-/** copy: Eve copies it · hit: Eve changes it · mitm: Eve swaps it · replay: Eve resends it. */
 export type PacketFx = "plain" | "copy" | "hit" | "mitm" | "replay";
 export type Packet = {
   item: ItemKey;
@@ -61,7 +59,6 @@ export const isKem = (method: MethodName): boolean => method !== "X25519";
 
 export type WireKind = "publicKey" | "ciphertext" | "message";
 
-/** Matches the labels written by runExchange in src/crypto/exchange.ts. */
 export function wireKind(label: string): WireKind | null {
   if (/public key$/i.test(label)) return "publicKey";
   if (/^ML-KEM ciphertext$/i.test(label)) return "ciphertext";
@@ -79,7 +76,6 @@ export const delivered = (r: MethodResult): boolean => r.correct.tagValid && r.c
 
 export const formatBytes = (b: number): string => `${b.toLocaleString("en-US")} B`;
 
-/** Used by the attack theatre. */
 export const sizeScale = (bytes: number): number => 0.7 + 0.7 * Math.min(1, bytes / 1184);
 
 export const packetWidth = (bytes: number): number => Math.round(150 + Math.sqrt(bytes / 1184) * 110);
@@ -244,7 +240,6 @@ export function rawValue(r: MethodResult, item: ItemKey, message: string): RawVa
   }
 }
 
-/** First 12 and last 4 bytes. */
 export function hexPreview(hex: string): { head: string; skipped: number; tail: string } {
   const pairs = hex.match(/../g) ?? [];
   if (pairs.length <= 16) return { head: pairs.join(" "), skipped: 0, tail: "" };

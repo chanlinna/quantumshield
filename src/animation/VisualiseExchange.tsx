@@ -29,7 +29,6 @@ type Props = {
   results: MethodResult[];
   message: string;
   attack?: Attack;
-  /** Without it, the visual runs the attack itself. */
   outcomes?: Outcomes;
 };
 

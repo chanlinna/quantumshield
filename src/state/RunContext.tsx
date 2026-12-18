@@ -2,7 +2,6 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import type { EveResult, EveSetup } from "../pages/Experiment/eveAttack";
 import type { MethodResult } from "../shared/types";
 
-/** Eve's setup for the last run and her real attack outcomes (null when Eve was off or still running). */
 export type RunAttack = { eve: EveSetup; eveResult: EveResult | null };
 
 type RunContextValue = {

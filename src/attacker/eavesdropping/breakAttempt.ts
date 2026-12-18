@@ -8,19 +8,7 @@ import type { Era } from "./verdict";
 
 const INFO = "quantumshield-eavesdrop";
 
-/**
- * Eve copies every packet of a real exchange, then tries to read the message.
- *
- * Classical attacker: she has no way to turn public data into the secret, so she can only guess a key,
- * and the AES-GCM tag check really fails.
- *
- * Quantum attacker, X25519: the one simulated step is that Shor's algorithm turns Alice's public key
- * into her private key. We hand Eve that key. Everything after it is real: she computes the shared
- * secret, derives the AES key and decrypts the packets she copied.
- *
- * Quantum attacker, ML-KEM: Shor's algorithm does not apply to lattice problems, so she gets no key
- * and her decryption attempt really fails.
- */
+
 export async function runBreakAttempt(
   method: MethodName,
   era: Era,

@@ -3,7 +3,6 @@ import { Outlet } from "react-router-dom";
 import VisualiseDialog from "../../pages/Experiment/VisualiseDialog";
 import { useRun } from "../../state/RunContext";
 
-/** Header and footer as in the final mockup. "Visualise exchange" opens the last run's animation. */
 export default function Layout() {
   const { results, attack } = useRun();
   const [visualiseOpen, setVisualiseOpen] = useState(false);

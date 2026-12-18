@@ -11,7 +11,6 @@ import {
   yieldToBrowser,
 } from "./benchmark";
 
-/** Fake clock: each op call advances time by a chosen number of microseconds. */
 function fakeClock() {
   let nowMs = 0;
   vi.spyOn(performance, "now").mockImplementation(() => nowMs);

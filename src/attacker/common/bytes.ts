@@ -1,6 +1,5 @@
 import type { Packet, PacketKind } from "../types";
 
-/** Copy of `bytes` with one bit flipped. Never changes the original. Negative index counts from the end. */
 export function flipBit(bytes: Uint8Array, byteIndex = 0): Uint8Array {
     const copy = bytes.slice();
     const i = byteIndex < 0 ? copy.length + byteIndex : byteIndex;

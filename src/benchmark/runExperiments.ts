@@ -6,7 +6,6 @@ import { EXPECTED_SIZES, METHODS } from "../shared/constants";
 import type { MethodName, MethodResult, Timing } from "../shared/types";
 import { benchmarkAsync, benchmarkSamplesYielding, summarize } from "./benchmark";
 
-/* ───────────── Settings ───────────── */
 
 export const MESSAGE_SIZES = [20, 200, 1000] as const;
 export const DEFAULT_MESSAGE_BYTES = 200;
@@ -14,7 +13,6 @@ export const DEFAULT_MESSAGE_BYTES = 200;
 export type BenchSettings = { runs: number; batch: number; warmup: number };
 export const DEFAULT_SETTINGS: BenchSettings = { runs: 30, batch: 100, warmup: 5 };
 
-/** Must match HKDF_INFO in crypto/exchange.ts. */
 const HKDF_INFO = "QuantumShield";
 
 export const OPERATIONS: Record<MethodName, readonly string[]> = {
@@ -23,7 +21,6 @@ export const OPERATIONS: Record<MethodName, readonly string[]> = {
   X25519: ["keygen", "kex", "hkdf", "encrypt", "decrypt"],
 };
 
-/** Steps that never touch the message, so their time should not change with message size. */
 export const MESSAGE_INDEPENDENT = ["keygen", "encaps", "decaps", "kex", "hkdf"] as const;
 
 export type Progress = { done: number; total: number; label: string };
@@ -36,9 +33,6 @@ export function makeMessage(bytes: number): string {
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/* ───────────── Timing one method ───────────── */
-
-/** HKDF and AES-GCM are Web Crypto (Promises), so they need benchmarkAsync. */
 export async function measureMethod(
   method: MethodName,
   message: string,
@@ -83,7 +77,6 @@ export async function measureMethod(
   return timings;
 }
 
-/** One full exchange. X25519 does keygen and kex on both sides; HKDF runs on both sides. */
 export function totalUsFor(method: MethodName, t: Record<string, Timing>): number {
   const m = (op: string) => t[op]?.median ?? 0;
   const channel = 2 * m("hkdf") + m("encrypt") + m("decrypt");
@@ -91,8 +84,6 @@ export function totalUsFor(method: MethodName, t: Record<string, Timing>): numbe
     ? 2 * m("keygen") + 2 * m("kex") + channel
     : m("keygen") + m("encaps") + m("decaps") + channel;
 }
-
-/* ───────────── The "Run benchmark" button (Experiment page) ───────────── */
 
 export type ExperimentOptions = {
   messageBytes?: number;
@@ -118,7 +109,6 @@ export async function runExperiments(options: ExperimentOptions = {}): Promise<M
   return results;
 }
 
-/* ───────────── The dataset (issue #8) ───────────── */
 
 export type DatasetRow = {
   method: MethodName;
@@ -145,7 +135,6 @@ export type Dataset = {
   sizes: SizeRow[];
 };
 
-/** Bytes sent in one real exchange, checked against FIPS 203 / RFC 7748 (+12 B IV, +16 B tag). */
 export function sizeRow(result: MethodResult, messageBytes: number): SizeRow {
   const sum = (match: (label: string) => boolean) =>
     result.transmitted.filter((t) => match(t.label)).reduce((a, t) => a + t.bytes, 0);
@@ -200,10 +189,6 @@ export const KEY_EXCHANGE_STEPS = ["keygen", "encaps", "decaps", "kex"] as const
 
 export type Spread = { step: string; operation: string; spreadPct: number };
 
-/**
- * Message-independent steps are measured once per size, so their medians should agree.
- * Only key-exchange steps decide "stable"; HKDF is too short (browser overhead) and is only reported.
- */
 export function stability(rows: DatasetRow[], limitPct = 10) {
   const groups = new Map<string, { operation: string; medians: number[] }>();
   for (const r of rows) {
@@ -229,7 +214,6 @@ export function stability(rows: DatasetRow[], limitPct = 10) {
   return { spreads, worst, worstChannel, stable: worst.spreadPct <= limitPct };
 }
 
-/* ───────────── Machine details and CSV ───────────── */
 
 export type Environment = Record<string, string>;
 
